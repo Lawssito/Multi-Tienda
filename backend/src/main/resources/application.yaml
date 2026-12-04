@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: stockmulti-backend
+  datasource:
+    url: jdbc:postgresql://localhost:5432/stockmulti
+    username: postgres
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+server:
+  port: 8080
