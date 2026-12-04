@@ -1,7 +1,7 @@
-package com.bexai.stockmulti.service;
+package com.bexai.stockmulti.service.sucursal;
 
-import com.bexai.stockmulti.model.Sucursal;
-import com.bexai.stockmulti.repository.SucursalRepository;
+import com.bexai.stockmulti.model.sucursal.Sucursal;
+import com.bexai.stockmulti.repository.sucursal.SucursalRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;

@@ -1,9 +1,10 @@
-package com.bexai.stockmulti.repository;
+package com.bexai.stockmulti.repository.sucursal;
 
-import com.bexai.stockmulti.model.Sucursal;
+import com.bexai.stockmulti.model.sucursal.Sucursal;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * REPOSITORY: acceso a la base de datos.
@@ -18,4 +19,6 @@ public interface SucursalRepository extends JpaRepository<Sucursal, Long> {
 
     // SELECT count(*) > 0 FROM sucursales WHERE lower(nombre) = lower(?)
     boolean existsByNombreIgnoreCase(String nombre);
+
+    Optional<Sucursal> findByNombreIgnoreCase(String nombre);
 }

@@ -1,4 +1,4 @@
-package com.bexai.stockmulti.dto;
+package com.bexai.stockmulti.dto.comun;
 
 import java.time.LocalDateTime;
 import java.util.Map;

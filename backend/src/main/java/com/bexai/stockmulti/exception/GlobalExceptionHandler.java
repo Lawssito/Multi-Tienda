@@ -1,6 +1,8 @@
 package com.bexai.stockmulti.exception;
 
-import com.bexai.stockmulti.dto.ErrorResponse;
+import com.bexai.stockmulti.dto.comun.ErrorResponse;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -52,9 +54,33 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of(404, "Ruta no encontrada: /" + ex.getResourcePath(), Map.of()));
     }
 
-    // Cualquier otro error inesperado -> 500
+    // Se viola una regla de la BD (ej: borrar una sucursal que tiene usuarios asignados) -> 409
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> integridad(DataIntegrityViolationException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.of(409,
+                        "No se puede completar: hay datos relacionados (usuarios, stock, movimientos u otros registros que lo usan)",
+                        Map.of()));
+    }
+
+    // Parámetro con tipo incorrecto (ej: /api/sucursales/abc cuando se espera un número) -> 400
+    @ExceptionHandler(TypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> tipoIncorrecto(TypeMismatchException ex) {
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(400, "Valor inválido para " + ex.getPropertyName(), Map.of()));
+    }
+
+    // Cualquier otro error
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> general(Exception ex) {
+        // Errores propios de Spring MVC (método no permitido 405, falta un parámetro 400...)
+        // ya traen su código HTTP: se respeta en vez de responder 500.
+        if (ex instanceof org.springframework.web.ErrorResponse springError) {
+            int status = springError.getStatusCode().value();
+            return ResponseEntity.status(status)
+                    .body(ErrorResponse.of(status, ex.getMessage(), Map.of()));
+        }
+        // Error inesperado de verdad -> 500
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.of(500, "Error interno: " + ex.getMessage(), Map.of()));
     }

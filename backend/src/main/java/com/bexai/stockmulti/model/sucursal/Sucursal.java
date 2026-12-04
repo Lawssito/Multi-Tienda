@@ -1,4 +1,4 @@
-package com.bexai.stockmulti.model;
+package com.bexai.stockmulti.model.sucursal;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
