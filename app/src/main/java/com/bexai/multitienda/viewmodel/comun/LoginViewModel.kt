@@ -26,12 +26,20 @@ class LoginViewModel : ViewModel() {
         _uiState.update { it.copy(password = passwordNuevo, passwordError =  null, errorGeneral  = null) }
     }
 
+    private fun esEmailValido(email: String): Boolean {
+        return try {
+            Patterns.EMAIL_ADDRESS?.matcher(email)?.matches() == true
+        } catch (e: Throwable) {
+            Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$").matches(email)
+        }
+    }
+
     fun onLoginClick() {
         val estado = _uiState.value
 
         val emailInvalido = when {
             estado.email.isBlank() -> "Ingrese correo"
-            !Patterns.EMAIL_ADDRESS.matcher(estado.email).matches() -> "Correo invalido"
+            !esEmailValido(estado.email) -> "Correo invalido"
             else -> null
         }
 
