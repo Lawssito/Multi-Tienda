@@ -19,10 +19,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.abs
+import com.bexai.multitienda.util.Fechas
 
 /** Estado de las pantallas Conteo y Resumen del conteo (ambas comparten este ViewModel). */
 data class ConteoUiState(
@@ -86,7 +84,7 @@ class ConteoViewModel(app: Application) : AndroidViewModel(app) {
                     nuevo
                 }
             }
-            horaInicio.value = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(inicio))
+            horaInicio.value = Fechas.hora(inicio)
             conteoId.value = id
         }
     }

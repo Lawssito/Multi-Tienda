@@ -66,7 +66,7 @@ class ConvertidoresAe {
         StockSucursal::class,
         AlertaRevisada::class
     ],
-    version = 8
+    version = 9
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun usuarioDao(): UsuarioDao

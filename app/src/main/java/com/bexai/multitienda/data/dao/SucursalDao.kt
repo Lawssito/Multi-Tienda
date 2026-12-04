@@ -18,6 +18,9 @@ interface SucursalDao {
     @Query("UPDATE sucursales SET activa = :activa WHERE id = :id")
     suspend fun actualizarActiva(id: Int, activa: Boolean)
 
+    @Query("SELECT * FROM sucursales WHERE id = :id LIMIT 1")
+    suspend fun buscarPorId(id: Int): Sucursal?
+
     @Query("SELECT COUNT(*) FROM sucursales")
     suspend fun contar(): Int
 }

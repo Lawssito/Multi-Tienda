@@ -23,9 +23,7 @@ import com.bexai.multitienda.model.Sucursal
 import com.bexai.multitienda.ui.theme.Peligro
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.util.ReportePdf
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.bexai.multitienda.viewmodel.gerencia.stockPorSucursal
 
 @Composable
 internal fun GChip(texto: String, seleccionado: Boolean, onClick: () -> Unit) {
@@ -60,18 +58,6 @@ internal fun BotonPdf(onClick: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 internal fun nombreCorto(s: Sucursal): String = s.nombre.removePrefix("Sucursal ").trim()
-
-internal fun fechaHora(ms: Long?): String =
-    if (ms == null) "—" else SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(ms))
-
-/** Stock de un producto en cada sucursal (en el orden de [tiendas]); 0 si no hay registro. */
-internal fun stockPorSucursal(
-    producto: Producto,
-    stocks: List<StockSucursal>,
-    tiendas: List<Sucursal>
-): List<Int> = tiendas.map { t ->
-    stocks.firstOrNull { it.productoId == producto.id && it.sucursalId == t.id }?.cantidad ?: 0
-}
 
 /** PDF del stock global: total, mínimo y una columna por sucursal. */
 internal fun exportarStockPdf(

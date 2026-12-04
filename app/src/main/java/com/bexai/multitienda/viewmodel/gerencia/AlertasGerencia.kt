@@ -2,6 +2,7 @@ package com.bexai.multitienda.viewmodel.gerencia
 
 import com.bexai.multitienda.model.AlertaRevisada
 import com.bexai.multitienda.model.DescalceConteo
+import com.bexai.multitienda.model.DespachoPendiente
 import com.bexai.multitienda.model.EstadoReposicion
 import com.bexai.multitienda.model.IncidenciaCaja
 import com.bexai.multitienda.model.Movimiento
@@ -98,22 +99,50 @@ internal fun alertasDeCajas(cajas: List<IncidenciaCaja>, tiendas: List<Sucursal>
  * Completa cada alerta con la hora (si no la tiene, la del último movimiento de ese producto en
  * esa sucursal), la marca de revisada y la nota de Gerencia. Devuelve la lista, la más reciente primero.
  *
+ * Regla de las alertas de MÍNIMO (los demás tipos mantienen su marca tal cual):
+ * 1. Si hay un despacho pendiente (aún no recibido) de ese producto para esa sucursal, la alerta
+ *    queda revisada con la nota "Despacho DSP-xxxx en camino": ya se pidió la mercadería y no
+ *    hay que crear otro despacho.
+ * 2. Excepción: si además el producto está en quiebre (stock 0 o menos, alerta crítica), la
+ *    alerta va a Activas aunque haya despacho pendiente, con la misma nota visible.
+ * 3. Sin despacho pendiente, la marca de revisada solo vale si es igual o posterior al último
+ *    movimiento de ese producto en esa sucursal (o si no hay movimientos). Si hubo un movimiento
+ *    después de la marca, la alerta vuelve a Activas sin la nota vieja. Así, al recibir la caja
+ *    (movimiento de entrada) la alerta desaparece si se repuso o vuelve a Activas si no alcanzó.
+ *
  * @param historial movimientos ordenados del más reciente al más antiguo.
+ * @param pendientes líneas de despachos no recibidos, el más reciente primero.
  */
 internal fun completarAlertas(
     alertas: List<AlertaItem>,
     marcas: List<AlertaRevisada>,
-    historial: List<Movimiento>
+    historial: List<Movimiento>,
+    pendientes: List<DespachoPendiente> = emptyList()
 ): List<AlertaItem> {
-    val notas = marcas.associate { it.clave to it.nota }
+    val marcasPorClave = marcas.associateBy { it.clave }
     // Primer movimiento (el más reciente) de cada par producto-sucursal
     val ultimaHora = HashMap<Pair<Int, Int>, Long>()
     historial.forEach { m -> ultimaHora.putIfAbsent(m.productoId to m.sucursalId, m.fechaHora) }
+    // Códigos de despachos pendientes por producto-sucursal (el más reciente primero)
+    val enCamino = pendientes.groupBy({ it.productoId to it.sucursalId }, { it.codigo })
     return alertas.map { a ->
+        val clave = a.productoId to a.sucursalId
+        val ultimoMovimiento = ultimaHora[clave]
+        val hora = a.hora ?: ultimoMovimiento
+        val despachos = if (a.tipo == TipoAlerta.MINIMO) enCamino[clave].orEmpty().distinct() else emptyList()
+        if (despachos.isNotEmpty()) {
+            // Reglas 1 y 2: en MÍNIMO la alerta crítica es la de quiebre (stock <= 0)
+            val nota = (if (despachos.size == 1) "Despacho ${despachos[0]}" else "Despachos ${despachos.joinToString(", ")}") + " en camino"
+            return@map a.copy(hora = hora, revisada = !a.critica, nota = nota)
+        }
+        // Regla 3 (y marca vigente de los demás tipos)
+        val marca = marcasPorClave[a.clave]?.takeIf { m ->
+            a.tipo != TipoAlerta.MINIMO || ultimoMovimiento == null || m.fecha >= ultimoMovimiento
+        }
         a.copy(
-            hora = a.hora ?: ultimaHora[a.productoId to a.sucursalId],
-            revisada = a.revisada || a.clave in notas,
-            nota = a.nota ?: notas[a.clave]?.takeIf { it.isNotBlank() }
+            hora = hora,
+            revisada = a.revisada || marca != null,
+            nota = a.nota ?: marca?.nota?.takeIf { it.isNotBlank() }
         )
     }.sortedByDescending { it.hora ?: 0L }
 }

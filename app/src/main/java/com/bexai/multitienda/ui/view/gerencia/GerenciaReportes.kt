@@ -7,6 +7,7 @@ import com.bexai.multitienda.model.Producto
 import com.bexai.multitienda.model.Sucursal
 import com.bexai.multitienda.model.TipoMovimiento
 import com.bexai.multitienda.util.ReportePdf
+import com.bexai.multitienda.util.Fechas
 
 private val MOTIVOS_CONOCIDOS = listOf("Merma", "Dañado", "Contado mal")
 
@@ -40,13 +41,13 @@ internal fun exportarMermasPdf(
     val danadosRaw = incidencias.filter { (it.fecha ?: 0L) >= desde && it.danado > 0 }
     val ajustes = ajustesRaw.map {
         Triple(it.fechaHora, "Ajuste", listOf(
-            fechaHora(it.fechaHora), "Ajuste", nombres.nombreDeSucursal(it.sucursalId), prod(it.productoId),
+            Fechas.diaHora(it.fechaHora), "Ajuste", nombres.nombreDeSucursal(it.sucursalId), prod(it.productoId),
             "${motivoAjuste(it.motivo)}: ${it.motivo ?: "—"} · total ${it.cantidad}"
         ))
     }
     val danados = danadosRaw.map {
         Triple(it.fecha ?: 0L, "Caja", listOf(
-            fechaHora(it.fecha), "Caja ${it.codigo}", nombres.nombreDeSucursal(it.sucursalId), it.nombre,
+            Fechas.diaHoraOGuion(it.fecha), "Caja ${it.codigo}", nombres.nombreDeSucursal(it.sucursalId), it.nombre,
             "${it.danado} dañadas" + (it.motivoDanado?.let { m -> " ($m)" } ?: "")
         ))
     }
@@ -80,7 +81,7 @@ internal fun exportarHistorialPdf(
                 listOf("Fecha", "Tipo", "Producto", "Cant.", "Sucursal", "Motivo"),
                 movimientos.map {
                     listOf(
-                        fechaHora(it.fechaHora), it.tipo.name, nombreProducto(it.productoId), "${it.cantidad}",
+                        Fechas.diaHora(it.fechaHora), it.tipo.name, nombreProducto(it.productoId), "${it.cantidad}",
                         nombreSucursal(it.sucursalId), it.motivo.orEmpty()
                     )
                 },

@@ -54,13 +54,11 @@ import com.bexai.multitienda.ui.theme.Peligro
 import com.bexai.multitienda.ui.theme.PeligroSuave
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
+import com.bexai.multitienda.util.Fechas
 import com.bexai.multitienda.viewmodel.gerencia.AlertaItem
 import com.bexai.multitienda.viewmodel.gerencia.GerenciaViewModel
 import com.bexai.multitienda.viewmodel.gerencia.TipoAlerta
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private val VioletaTexto = Color(0xFF6D28D9)
 private val VioletaFondo = Color(0xFFEDE9FE)
@@ -107,17 +105,14 @@ fun GerenciaAlertasView(
     modifier: Modifier = Modifier,
     viewModel: GerenciaViewModel = viewModel()
 ) {
-    val alertas by viewModel.alertas.collectAsState()
-    var verRevisadas by remember { mutableStateOf(false) }
-    var tipo by remember { mutableStateOf<TipoAlerta?>(null) }
+    val estado by viewModel.alertasUi.collectAsState()
+    // Estado solo visual: diálogo de la acción en curso y snackbar
     var accion by remember { mutableStateOf<Accion?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val activas = alertas.filter { !it.revisada }
-    val revisadas = alertas.filter { it.revisada }
-    val base = if (verRevisadas) revisadas else activas
-    val visibles = base.filter { tipo == null || it.tipo == tipo }
+    val verRevisadas = estado.verRevisadas
+    val visibles = estado.visibles
 
     Box(modifier = modifier.fillMaxSize().background(FondoPantalla)) {
         LazyColumn(
@@ -132,8 +127,8 @@ fun GerenciaAlertasView(
                     modifier = Modifier.fillMaxWidth().background(Color(0xFFEAEFF5), RoundedCornerShape(22.dp)).padding(6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Pestana("Activas (${activas.size})", !verRevisadas, Modifier.weight(1f)) { verRevisadas = false }
-                    Pestana("Revisadas (${revisadas.size})", verRevisadas, Modifier.weight(1f)) { verRevisadas = true }
+                    Pestana("Activas (${estado.activas})", !verRevisadas, Modifier.weight(1f)) { viewModel.onPestanaAlertasChange(false) }
+                    Pestana("Revisadas (${estado.revisadas})", verRevisadas, Modifier.weight(1f)) { viewModel.onPestanaAlertasChange(true) }
                 }
             }
 
@@ -143,7 +138,7 @@ fun GerenciaAlertasView(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     nombresTipo.forEach { (t, nombre) ->
-                        GChip("$nombre ${base.count { it.tipo == t }}", tipo == t) { tipo = if (tipo == t) null else t }
+                        GChip("$nombre ${estado.porTipo[t] ?: 0}", estado.tipo == t) { viewModel.onTipoAlertaClick(t) }
                     }
                 }
             }
@@ -275,9 +270,7 @@ private fun TarjetaAlerta(
     onRevisada: () -> Unit
 ) {
     val (color, fondo) = colores(alerta.tipo)
-    val hora = alerta.hora?.let { ms ->
-        if (ms >= desdeDias(0)) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms)) else fechaHora(ms)
-    } ?: ""
+    val hora = alerta.hora?.let { Fechas.horaODiaHora(it) } ?: ""
     Column(
         modifier = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(24.dp)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)

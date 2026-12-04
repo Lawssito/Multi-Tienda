@@ -58,7 +58,6 @@ private val Pista = Color(0xFFE9EDF3)
 @Composable
 fun EncargadoHomeView(
     modifier: Modifier = Modifier,
-    onCambiarSucursal: () -> Unit = {},
     viewModel: EncargadoViewModel = viewModel()
 ) {
     val productos by viewModel.productosFiltrados.collectAsState()
@@ -90,7 +89,7 @@ fun EncargadoHomeView(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PastillaSucursal(nombreSucursal, onClick = onCambiarSucursal)
+            PastillaSucursal(nombreSucursal)
             Text("Encargado", fontSize = 15.sp, color = TextoSecundario)
         }
 

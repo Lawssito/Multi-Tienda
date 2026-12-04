@@ -15,6 +15,8 @@ import com.bexai.multitienda.model.Movimiento
 import com.bexai.multitienda.model.Producto
 import com.bexai.multitienda.model.StockSucursal
 import com.bexai.multitienda.model.Sucursal
+import com.bexai.multitienda.model.TipoMovimiento
+import com.bexai.multitienda.util.Fechas
 import com.bexai.multitienda.viewmodel.comun.manejadorErrores
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,7 +30,7 @@ import java.util.Date
 import java.util.Locale
 
 // =====================================================================
-// Modelos de estado de las pantallas de Gerencia (alertas, formulario de tienda y panel).
+// Modelos de estado de las pantallas de Gerencia (alertas, formulario de tienda, panel y stock).
 // =====================================================================
 
 /** Origen de una alerta: producto bajo el mínimo, diferencia en un conteo, reposición pedida o caja con problemas. */
@@ -60,6 +62,57 @@ data class FormularioTienda(
 /** Stock total de una sucursal (para las barras del Panel). */
 data class UbicacionStock(val sucursal: Sucursal, val total: Int)
 
+/** Estado del Panel: período elegido y totales ya calculados. [desde] es el inicio del período. */
+data class PanelUiState(
+    val periodo: String = "Hoy",          // Hoy, 7 días o 30 días
+    val desde: Long = 0L,
+    val stockTotal: Int = 0,
+    val cantidadTiendas: Int = 0,
+    val alertasActivas: Int = 0,
+    val alertasCriticas: Int = 0,
+    val movimientosPeriodo: Int = 0,
+    val entradasPeriodo: Int = 0,
+    val salidasPeriodo: Int = 0,
+    val ubicaciones: List<UbicacionStock> = emptyList(),
+    val maximoUbicacion: Int = 1          // para escalar las barras de stock por ubicación
+)
+
+/**
+ * Estado del Stock global: filtro, productos visibles y conteo de cada filtro. El texto del
+ * buscador va aparte en GerenciaViewModel.queryStock (el campo de texto lo necesita al instante).
+ */
+data class StockGlobalUiState(
+    val filtro: String = "Todos",         // Todos, Quiebre, Bajo stock o Normal
+    val productos: List<Producto> = emptyList(),
+    val visibles: List<Producto> = emptyList(),
+    val stocks: List<StockSucursal> = emptyList(),
+    val tiendas: List<Sucursal> = emptyList(),
+    val quiebre: Int = 0,
+    val bajo: Int = 0,
+    val normal: Int = 0
+) {
+    val totalUnidades: Int get() = productos.sumOf { it.stock }
+}
+
+/** Estado de Alertas: pestaña, chip de tipo, alertas visibles y los conteos de pestañas y chips. */
+data class AlertasUiState(
+    val verRevisadas: Boolean = false,
+    val tipo: TipoAlerta? = null,
+    val activas: Int = 0,
+    val revisadas: Int = 0,
+    val porTipo: Map<TipoAlerta, Int> = emptyMap(),   // conteo por tipo dentro de la pestaña actual
+    val visibles: List<AlertaItem> = emptyList()
+)
+
+/** Stock de un producto en cada sucursal (en el orden de [tiendas]); 0 si no hay registro. */
+internal fun stockPorSucursal(
+    producto: Producto,
+    stocks: List<StockSucursal>,
+    tiendas: List<Sucursal>
+): List<Int> = tiendas.map { t ->
+    stocks.firstOrNull { it.productoId == producto.id && it.sucursalId == t.id }?.cantidad ?: 0
+}
+
 // =====================================================================
 // ViewModel
 // =====================================================================
@@ -71,8 +124,9 @@ private const val LIMITE_HISTORIAL = 300
  * GerenciaViewModel: estado y acciones de Gerencia (toda la red de sucursales).
  *
  * Bloques: datos base (catálogo, stock por sucursal, tiendas, historial), alertas y su
- * resolución (despachos, reposiciones), stock por sucursal para el Panel y la gestión de
- * tiendas con su formulario validado.
+ * resolución (despachos, reposiciones), estado de las pantallas Panel, Stock global y Alertas
+ * (filtros y totales, la vista solo los lee) y la gestión de tiendas con su formulario validado.
+ * El Historial tiene su propio GerenciaHistorialViewModel.
  */
 class GerenciaViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -118,10 +172,37 @@ class GerenciaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val alertas: StateFlow<List<AlertaItem>> = combine(
-        alertasBase, incidenciasCajas, db.alertaRevisadaDao().todas(), historialMovimientos, tiendas
-    ) { base, cajas, marcas, historial, tds ->
-        completarAlertas(base + alertasDeCajas(cajas, tds), marcas, historial)
+        combine(alertasBase, incidenciasCajas, tiendas) { base, cajas, tds -> base + alertasDeCajas(cajas, tds) },
+        db.alertaRevisadaDao().todas(), historialMovimientos, db.despachoDao().pendientes()
+    ) { lista, marcas, historial, pendientes ->
+        completarAlertas(lista, marcas, historial, pendientes)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // ---------- Pantalla Alertas: pestaña, chip de tipo y conteos ----------
+
+    private val _verRevisadas = MutableStateFlow(false)
+    private val _tipoAlerta = MutableStateFlow<TipoAlerta?>(null)
+
+    val alertasUi: StateFlow<AlertasUiState> = combine(alertas, _verRevisadas, _tipoAlerta) { lista, verRevisadas, tipo ->
+        val (revisadas, activas) = lista.partition { it.revisada }
+        val base = if (verRevisadas) revisadas else activas
+        AlertasUiState(
+            verRevisadas = verRevisadas,
+            tipo = tipo,
+            activas = activas.size,
+            revisadas = revisadas.size,
+            porTipo = base.groupingBy { it.tipo }.eachCount(),
+            visibles = base.filter { tipo == null || it.tipo == tipo }
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AlertasUiState())
+
+    /** Cambia entre la pestaña Activas (false) y Revisadas (true). */
+    fun onPestanaAlertasChange(verRevisadas: Boolean) { _verRevisadas.value = verRevisadas }
+
+    /** Toca un chip de tipo: lo activa, o lo quita si ya estaba activo. */
+    fun onTipoAlertaClick(tipo: TipoAlerta) {
+        _tipoAlerta.update { if (it == tipo) null else tipo }
+    }
 
     // ---------- Acciones sobre alertas ----------
 
@@ -186,6 +267,87 @@ class GerenciaViewModel(app: Application) : AndroidViewModel(app) {
         val totalPorSucursal = stocks.groupBy { it.sucursalId }.mapValues { (_, filas) -> filas.sumOf { it.cantidad } }
         tds.map { t -> UbicacionStock(t, totalPorSucursal[t.id] ?: 0) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // ---------- Pantalla Panel: período y totales ----------
+
+    private val _periodo = MutableStateFlow("Hoy")
+
+    val panelUi: StateFlow<PanelUiState> = combine(
+        combine(productos, tiendas, stockPorUbicacion) { prods, tds, ubic -> Triple(prods, tds, ubic) },
+        alertas, historialMovimientos, _periodo
+    ) { (prods, tds, ubicaciones), lista, historial, periodo ->
+        val desde = when (periodo) {
+            "Hoy" -> Fechas.inicioDelDia(0)
+            "7 días" -> Fechas.inicioDelDia(6)
+            else -> Fechas.inicioDelDia(29)
+        }
+        val movimientos = historial.filter { it.fechaHora >= desde }
+        val activas = lista.filter { !it.revisada }
+        PanelUiState(
+            periodo = periodo,
+            desde = desde,
+            stockTotal = prods.sumOf { it.stock },
+            cantidadTiendas = tds.size,
+            alertasActivas = activas.size,
+            alertasCriticas = activas.count { it.critica },
+            movimientosPeriodo = movimientos.size,
+            entradasPeriodo = movimientos.count { it.tipo == TipoMovimiento.ENTRADA },
+            salidasPeriodo = movimientos.count { it.tipo == TipoMovimiento.SALIDA },
+            ubicaciones = ubicaciones,
+            maximoUbicacion = (ubicaciones.maxOfOrNull { it.total } ?: 1).coerceAtLeast(1)
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PanelUiState())
+
+    /** "Hoy", "7 días" o "30 días". */
+    fun onPeriodoChange(periodo: String) { _periodo.value = periodo }
+
+    // ---------- Pantalla Stock global: búsqueda, filtro y conteos ----------
+
+    private val _queryStock = MutableStateFlow("")
+
+    /**
+     * Texto del buscador, expuesto directo (sin pasar por combine): el campo de texto necesita
+     * su valor al instante para no perder letras ni mover el cursor al escribir rápido.
+     */
+    val queryStock: StateFlow<String> = _queryStock.asStateFlow()
+    private val _filtroStock = MutableStateFlow("Todos")
+
+    val stockGlobalUi: StateFlow<StockGlobalUiState> = combine(
+        productos, stockSucursal, tiendas, _queryStock, _filtroStock
+    ) { prods, stocks, tds, query, filtro ->
+        // Sucursales bajo el mínimo de cada producto (se calcula una vez por producto)
+        val bajoPorProducto = prods.associate { p -> p.id to stockPorSucursal(p, stocks, tds).count { it < p.stockMinimo } }
+        fun sucursalesBajo(p: Producto) = bajoPorProducto[p.id] ?: 0
+        StockGlobalUiState(
+            filtro = filtro,
+            productos = prods,
+            visibles = prods.filter { p ->
+                val coincide = query.isBlank() ||
+                    p.nombre.contains(query, ignoreCase = true) ||
+                    p.codigoBarras.contains(query) ||
+                    p.categoria.contains(query, ignoreCase = true)
+                val estado = when (filtro) {
+                    "Quiebre" -> p.stock <= 0
+                    "Bajo stock" -> p.stock > 0 && sucursalesBajo(p) > 0
+                    "Normal" -> sucursalesBajo(p) == 0
+                    else -> true
+                }
+                coincide && estado
+            },
+            stocks = stocks,
+            tiendas = tds,
+            quiebre = prods.count { it.stock <= 0 },
+            bajo = prods.count { it.stock > 0 && sucursalesBajo(it) > 0 },
+            normal = prods.count { sucursalesBajo(it) == 0 }
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StockGlobalUiState())
+
+    fun onQueryStockChange(query: String) { _queryStock.value = query }
+
+    /** Toca un chip de filtro: "Todos" siempre lo activa; los demás se activan o se quitan. */
+    fun onFiltroStockClick(filtro: String) {
+        _filtroStock.update { actual -> if (filtro == "Todos" || actual != filtro) filtro else "Todos" }
+    }
 
     // ---------- Stock mínimo de un producto ----------
 

@@ -58,6 +58,7 @@ import com.bexai.multitienda.ui.theme.Rojo
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
 import com.bexai.multitienda.viewmodel.gerencia.GerenciaViewModel
+import com.bexai.multitienda.viewmodel.gerencia.stockPorSucursal
 
 /**
  * Stock global (Gerencia): todos los productos con su total y el stock de cada sucursal.
@@ -69,33 +70,17 @@ fun GerenciaStockView(
     modifier: Modifier = Modifier,
     viewModel: GerenciaViewModel = viewModel()
 ) {
-    val productos by viewModel.productos.collectAsState()
-    val stocks by viewModel.stockSucursal.collectAsState()
-    val tiendas by viewModel.tiendas.collectAsState()
+    val estado by viewModel.stockGlobalUi.collectAsState()
+    val query by viewModel.queryStock.collectAsState()
     val contexto = LocalContext.current
 
-    var query by remember { mutableStateOf("") }
-    var filtro by remember { mutableStateOf("Todos") }
-    var detalle by remember { mutableStateOf<Producto?>(null) }
+    var detalle by remember { mutableStateOf<Producto?>(null) }   // hoja de detalle abierta (solo visual)
 
-    fun sucursalesBajo(p: Producto) = stockPorSucursal(p, stocks, tiendas).count { it < p.stockMinimo }
-    val quiebre = productos.count { it.stock <= 0 }
-    val bajo = productos.count { it.stock > 0 && sucursalesBajo(it) > 0 }
-    val normal = productos.count { sucursalesBajo(it) == 0 }
-
-    val visibles = productos.filter { p ->
-        val coincide = query.isBlank() ||
-            p.nombre.contains(query, ignoreCase = true) ||
-            p.codigoBarras.contains(query) ||
-            p.categoria.contains(query, ignoreCase = true)
-        val estado = when (filtro) {
-            "Quiebre" -> p.stock <= 0
-            "Bajo stock" -> p.stock > 0 && sucursalesBajo(p) > 0
-            "Normal" -> sucursalesBajo(p) == 0
-            else -> true
-        }
-        coincide && estado
-    }
+    val productos = estado.productos
+    val stocks = estado.stocks
+    val tiendas = estado.tiendas
+    val filtro = estado.filtro
+    val visibles = estado.visibles
 
     Column(
         modifier = modifier
@@ -111,7 +96,7 @@ fun GerenciaStockView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("${productos.sumOf { it.stock }} uds en ${tiendas.size} sucursales", fontSize = 15.sp, color = TextoSecundario)
+                Text("${estado.totalUnidades} uds en ${tiendas.size} sucursales", fontSize = 15.sp, color = TextoSecundario)
                 Text("Stock global", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = TextoPrincipal)
             }
             BotonPdf(onClick = { exportarStockPdf(contexto, visibles, stocks, tiendas) })
@@ -132,7 +117,7 @@ fun GerenciaStockView(
                 if (query.isEmpty()) Text("Buscar producto o código", fontSize = 15.sp, color = TextoSecundario)
                 BasicTextField(
                     value = query,
-                    onValueChange = { query = it },
+                    onValueChange = viewModel::onQueryStockChange,
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 15.sp, color = TextoPrincipal),
                     modifier = Modifier.fillMaxWidth()
@@ -144,10 +129,10 @@ fun GerenciaStockView(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            GChip("Todos ${productos.size}", filtro == "Todos") { filtro = "Todos" }
-            GChip("Quiebre $quiebre", filtro == "Quiebre") { filtro = if (filtro == "Quiebre") "Todos" else "Quiebre" }
-            GChip("Bajo stock $bajo", filtro == "Bajo stock") { filtro = if (filtro == "Bajo stock") "Todos" else "Bajo stock" }
-            GChip("Normal $normal", filtro == "Normal") { filtro = if (filtro == "Normal") "Todos" else "Normal" }
+            GChip("Todos ${productos.size}", filtro == "Todos") { viewModel.onFiltroStockClick("Todos") }
+            GChip("Quiebre ${estado.quiebre}", filtro == "Quiebre") { viewModel.onFiltroStockClick("Quiebre") }
+            GChip("Bajo stock ${estado.bajo}", filtro == "Bajo stock") { viewModel.onFiltroStockClick("Bajo stock") }
+            GChip("Normal ${estado.normal}", filtro == "Normal") { viewModel.onFiltroStockClick("Normal") }
         }
 
         if (visibles.isEmpty()) {

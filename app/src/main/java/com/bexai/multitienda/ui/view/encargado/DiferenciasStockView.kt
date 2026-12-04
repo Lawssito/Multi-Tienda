@@ -59,9 +59,7 @@ import com.bexai.multitienda.ui.theme.TextoSecundario
 import com.bexai.multitienda.viewmodel.encargado.DiferenciaStock
 import com.bexai.multitienda.viewmodel.encargado.EncargadoViewModel
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.bexai.multitienda.util.Fechas
 
 /**
  * Diferencias de la sucursal (mockup "Diferencias"): solo análisis del último conteo;
@@ -72,7 +70,6 @@ import java.util.Locale
 @Composable
 fun DiferenciasStockView(
     modifier: Modifier = Modifier,
-    onCambiarSucursal: () -> Unit = {},
     viewModel: EncargadoViewModel = viewModel()
 ) {
     val diferencias by viewModel.diferenciasUltimoConteo.collectAsState()
@@ -88,7 +85,7 @@ fun DiferenciasStockView(
     var reponer by remember { mutableStateOf<DiferenciaStock?>(null) }
 
     val nombreSucursal = sucursales.firstOrNull { it.id == (sucursalId ?: 1) }?.nombre ?: ""
-    val hora = fechaConteo?.let { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(it)) }
+    val hora = fechaConteo?.let { Fechas.diaHora(it) }
     val bajoMinimo = productos.count { it.stock < it.stockMinimo }
     val visibles = diferencias.filter {
         when (filtro) {
@@ -106,7 +103,7 @@ fun DiferenciasStockView(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PastillaSucursal(nombreSucursal, onClick = onCambiarSucursal)
+                    PastillaSucursal(nombreSucursal)
                     Text(
                         if (hora != null) "Último conteo $hora" else "Sin conteos enviados",
                         fontSize = 15.sp, color = TextoSecundario

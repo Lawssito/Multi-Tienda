@@ -3,8 +3,10 @@ package com.bexai.multitienda.data.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 import com.bexai.multitienda.model.Despacho
 import com.bexai.multitienda.model.DespachoDetalle
+import com.bexai.multitienda.model.DespachoPendiente
 import com.bexai.multitienda.model.ResumenDespacho
 
 /** Acceso a Despacho y DespachoDetalle: las cajas que se envían a una sucursal y lo que traen. */
@@ -35,6 +37,21 @@ interface DespachoDao {
     // Código del último despacho creado (para generar el siguiente DSP-00NN)
     @Query("SELECT codigo FROM Despacho ORDER BY id DESC LIMIT 1")
     suspend fun ultimoCodigo(): String?
+
+    /**
+     * Líneas de despachos pendientes: el despacho no tiene ninguna recepción ENVIADA o REVISADA
+     * (una recepción EN_CURSO todavía no suma stock, así que sigue pendiente). Más reciente primero.
+     */
+    @Query("""
+        SELECT d.id AS despachoId, d.codigo AS codigo, dd.productoId AS productoId, d.sucursalId AS sucursalId
+        FROM Despacho d
+        INNER JOIN DespachoDetalle dd ON dd.despachoId = d.id
+        WHERE NOT EXISTS (
+            SELECT 1 FROM Recepcion r WHERE r.despachoId = d.id AND r.estado IN ('ENVIADA', 'REVISADA')
+        )
+        ORDER BY d.id DESC
+    """)
+    fun pendientes(): Flow<List<DespachoPendiente>>
 
     @Query("SELECT COUNT(*) FROM Despacho")
     suspend fun contar(): Int

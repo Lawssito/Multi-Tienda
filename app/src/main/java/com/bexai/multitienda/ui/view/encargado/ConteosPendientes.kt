@@ -34,9 +34,7 @@ import com.bexai.multitienda.ui.theme.Superficie
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
 import com.bexai.multitienda.viewmodel.encargado.EncargadoViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.bexai.multitienda.util.Fechas
 
 /**
  * Tarjeta de un conteo masivo enviado por el operador: muestra faltantes y sobrantes
@@ -52,9 +50,7 @@ fun ConteoPendienteCard(
         .collectAsState(initial = emptyList<LineaConteo>())
     val progreso by remember(conteo.id) { viewModel.progresoDe(conteo.id) }
         .collectAsState(initial = 0 to 0)
-    val fecha = conteo.fechaEnvio?.let {
-        SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(it))
-    } ?: "—"
+    val fecha = Fechas.diaHoraOGuion(conteo.fechaEnvio)
 
     Card(
         colors = CardDefaults.cardColors(containerColor = Superficie),

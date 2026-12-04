@@ -48,9 +48,7 @@ import com.bexai.multitienda.ui.theme.PeligroSuave
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
 import com.bexai.multitienda.ui.theme.VerdeFondo
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.bexai.multitienda.util.Fechas
 
 private fun etiqueta(decision: String) = when (decision) {
     DecisionRecepcion.RECLAMAR -> "Reclamar faltante"
@@ -85,7 +83,7 @@ fun RevisarRecepcionView(
     val conProblema = lineas.filter { it.conProblema }
     val faltaDecidir = conProblema.count { it.decision == null }
     val t = lineas.totales()
-    val hora = recepcion?.fechaEnvio?.let { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(it)) } ?: "—"
+    val hora = Fechas.diaHoraOGuion(recepcion?.fechaEnvio)
 
     Column(
         modifier = modifier
