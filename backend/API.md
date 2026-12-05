@@ -18,8 +18,8 @@ Los errores siempre vuelven como JSON: `{"status", "mensaje", "errores": {campo:
 | Método | Ruta | Body | Respuesta |
 |---|---|---|---|
 | POST | /api/auth/login | `{"email","password"}` | 200 `{token, usuario}` · 401 clave mala · 403 cuenta pendiente |
-| POST | /api/auth/registro | `{"nombre","email","telefono","password"}` | 201 usuario (queda `activo:false`) · 409 correo repetido |
-| POST | /api/auth/recuperar | `{"email"}` | 200 `{mensaje, codigo}` (código de 6 dígitos, 15 min) |
+| POST | /api/auth/registro | `{"nombre","email","telefono","password"}` | 201 usuario (queda `aprobado:false`, pendiente) · 409 correo repetido |
+| POST | /api/auth/recuperar | `{"email"}` | 200 `{mensaje}`. El código (6 dígitos, 15 min) NO se devuelve: lo ve el administrador en `/api/usuarios/recuperaciones` |
 | POST | /api/auth/restablecer | `{"email","codigo","nuevaPassword"}` | 200 · 400 código incorrecto o vencido |
 
 ## Usuarios (con token)
@@ -28,8 +28,9 @@ Los errores siempre vuelven como JSON: `{"status", "mensaje", "errores": {campo:
 | GET | /api/usuarios/me | todos | — |
 | PUT | /api/usuarios/me | todos | `{"nombre","telefono"}` |
 | PUT | /api/usuarios/me/password | todos | `{"actual","nueva"}` |
-| GET | /api/usuarios?pendientes=true | ADMINISTRADOR | — |
-| PUT | /api/usuarios/{id}/acceso | ADMINISTRADOR | `{"rol","sucursalId","activo"}` (ENCARGADO exige sucursalId) |
+| GET | /api/usuarios?pendientes=true | ADMINISTRADOR | — (sin el parámetro: todas las cuentas) |
+| GET | /api/usuarios/recuperaciones | ADMINISTRADOR | — → `[{id,nombre,email,codigo,segundosRestantes}]` |
+| PUT | /api/usuarios/{id}/acceso | ADMINISTRADOR | `{"rol","sucursalId","activo"}` (ENCARGADO exige sucursalId; la cuenta queda `aprobado:true`) |
 | DELETE | /api/usuarios/{id} | ADMINISTRADOR | — |
 
 ## Sucursales (con token)
@@ -115,6 +116,7 @@ Los errores siempre vuelven como JSON: `{"status", "mensaje", "errores": {campo:
 | POST | /api/reposiciones | ENCARGADO (su sucursal) | `{"sucursalId","productoId","cantidad","urgente","nota"}` |
 | POST | /api/reposiciones/{id}/aprobar | GERENCIA | `{"cantidad","proveedor"}` (crea un despacho DSP-XXXX) |
 | POST | /api/reposiciones/{id}/rechazar | GERENCIA | `{"motivo"}` |
+| DELETE | /api/reposiciones/{id} | ENCARGADO (su sucursal) | quita del historial una reposición APROBADA o RECHAZADA (204); una PENDIENTE responde 409 |
 
 ## Alertas revisadas
 | Método | Ruta | Quién | Body |

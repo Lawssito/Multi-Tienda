@@ -6,6 +6,7 @@ import com.bexai.stockmulti.dto.comun.MensajeResponse;
 import com.bexai.stockmulti.dto.usuario.AsignarRolRequest;
 import com.bexai.stockmulti.dto.usuario.CambiarPasswordRequest;
 import com.bexai.stockmulti.dto.usuario.PerfilRequest;
+import com.bexai.stockmulti.dto.usuario.RecuperacionDto;
 import com.bexai.stockmulti.dto.usuario.UsuarioDto;
 import com.bexai.stockmulti.model.usuario.Rol;
 import com.bexai.stockmulti.service.usuario.UsuarioService;
@@ -68,6 +69,13 @@ public class UsuarioController {
                                    @RequestParam(defaultValue = "false") boolean pendientes) {
         Permisos.exigir(rol, Rol.ADMINISTRADOR);
         return usuarioService.listar(pendientes);
+    }
+
+    // GET /api/usuarios/recuperaciones -> códigos de recuperación vigentes para entregar al usuario
+    @GetMapping("/recuperaciones")
+    public List<RecuperacionDto> recuperaciones(@RequestAttribute(AuthInterceptor.ATTR_ROL) Rol rol) {
+        Permisos.exigir(rol, Rol.ADMINISTRADOR);
+        return usuarioService.recuperaciones();
     }
 
     // PUT /api/usuarios/5/acceso  {"rol": "ENCARGADO", "sucursalId": 1, "activo": true}

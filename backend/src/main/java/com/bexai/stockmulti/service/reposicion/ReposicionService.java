@@ -67,6 +67,16 @@ public class ReposicionService {
         return ReposicionDto.from(reposicionRepository.save(r));
     }
 
+    /** El encargado quita de su historial una reposición ya resuelta (las pendientes no). */
+    @Transactional
+    public void eliminar(Long id) {
+        Reposicion r = buscar(id);
+        if (r.getEstado() == EstadoReposicion.PENDIENTE) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Una reposición pendiente no se puede eliminar");
+        }
+        reposicionRepository.delete(r);
+    }
+
     private Reposicion pendiente(Long id) {
         Reposicion r = buscar(id);
         if (r.getEstado() != EstadoReposicion.PENDIENTE) {

@@ -124,6 +124,7 @@ public class DataLoader implements CommandLineRunner {
         u.setPasswordHash(passwordEncoder.encode(CLAVE_DEMO));
         u.setRol(rol);
         u.setSucursal(sucursal);
+        u.setAprobado(true);
         u.setActivo(true);
         usuarioRepository.save(u);
     }

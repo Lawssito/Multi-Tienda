@@ -44,9 +44,13 @@ public class AuthService {
         if (!passwordEncoder.matches(req.password(), usuario.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Correo o contraseña incorrectos");
         }
-        if (!usuario.isActivo()) {
+        if (!usuario.isAprobado()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Tu cuenta está pendiente de aprobación por un administrador");
+        }
+        if (!usuario.isActivo()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Tu cuenta está desactivada. Contacta al administrador");
         }
         return new LoginResponse(jwtService.generar(usuario), UsuarioDto.from(usuario));
     }
@@ -62,11 +66,16 @@ public class AuthService {
         usuario.setTelefono(req.telefono());
         usuario.setPasswordHash(passwordEncoder.encode(req.password()));
         usuario.setRol(Rol.OPERADOR);   // rol por defecto; el administrador lo puede cambiar
-        usuario.setActivo(false);       // queda pendiente hasta que un administrador la apruebe
+        usuario.setAprobado(false);     // queda pendiente hasta que un administrador la apruebe
+        usuario.setActivo(false);
         return UsuarioDto.from(usuarioRepository.save(usuario));
     }
 
-    /** Genera un código de 6 dígitos válido por 15 minutos. */
+    /**
+     * Genera un código de 6 dígitos válido por 15 minutos.
+     * El código NO se devuelve aquí: si se devolviera, cualquiera que conozca un correo podría
+     * cambiar esa contraseña. Lo ve el administrador (GET /api/usuarios/recuperaciones) y se lo entrega.
+     */
     public MensajeResponse solicitarCodigo(String email) {
         Usuario usuario = usuarioRepository.findByEmailIgnoreCase(email.trim())
                 .orElseThrow(() -> new ResponseStatusException(
@@ -77,10 +86,8 @@ public class AuthService {
         usuario.setCodigoExpira(LocalDateTime.now().plusMinutes(MINUTOS_VALIDEZ_CODIGO));
         usuarioRepository.save(usuario);
 
-        // MODO DEMO: se devuelve el código para mostrarlo en la app.
-        // En producción se enviaría por correo y aquí solo iría el mensaje.
-        return new MensajeResponse(
-                "Código generado. Vence en " + MINUTOS_VALIDEZ_CODIGO + " minutos", codigo);
+        return MensajeResponse.of("Código generado. Pídelo al administrador, vence en "
+                + MINUTOS_VALIDEZ_CODIGO + " minutos");
     }
 
     public MensajeResponse restablecer(RestablecerPasswordRequest req) {

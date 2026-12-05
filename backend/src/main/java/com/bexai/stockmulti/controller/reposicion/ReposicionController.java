@@ -59,4 +59,14 @@ public class ReposicionController {
         Permisos.exigir(rol, Rol.GERENCIA);
         return service.rechazar(id, req.motivo());
     }
+
+    // DELETE /api/reposiciones/1 (solo las ya aprobadas o rechazadas)
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@RequestAttribute(AuthInterceptor.ATTR_USUARIO_ID) Long usuarioId,
+                         @RequestAttribute(AuthInterceptor.ATTR_ROL) Rol rol, @PathVariable Long id) {
+        Permisos.exigir(rol, Rol.ENCARGADO);
+        acceso.verificarSucursal(usuarioId, rol, service.buscar(id).getSucursal().getId());
+        service.eliminar(id);
+    }
 }

@@ -52,7 +52,12 @@ public class Usuario {
     @JoinColumn(name = "sucursal_id")
     private Sucursal sucursal;
 
-    // false = registrado pero pendiente de aprobación del administrador
+    // false = cuenta recién registrada que espera la aprobación del administrador.
+    // columnDefinition: las filas que ya existían en la tabla quedan aprobadas al agregar la columna.
+    @Column(nullable = false, columnDefinition = "boolean default true")
+    private boolean aprobado = true;
+
+    // false = cuenta desactivada por el administrador (o pendiente): no puede iniciar sesión
     @Column(nullable = false)
     private boolean activo = false;
 

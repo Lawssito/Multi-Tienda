@@ -3,6 +3,7 @@ package com.bexai.stockmulti.service.usuario;
 import com.bexai.stockmulti.dto.usuario.AsignarRolRequest;
 import com.bexai.stockmulti.dto.usuario.CambiarPasswordRequest;
 import com.bexai.stockmulti.dto.usuario.PerfilRequest;
+import com.bexai.stockmulti.dto.usuario.RecuperacionDto;
 import com.bexai.stockmulti.dto.usuario.UsuarioDto;
 import com.bexai.stockmulti.model.sucursal.Sucursal;
 import com.bexai.stockmulti.model.usuario.Rol;
@@ -15,6 +16,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /** SERVICE de usuarios: perfil propio y administración de cuentas. */
@@ -58,7 +60,7 @@ public class UsuarioService {
 
     public List<UsuarioDto> listar(boolean soloPendientes) {
         List<Usuario> usuarios = soloPendientes
-                ? usuarioRepository.findByActivoFalse()
+                ? usuarioRepository.findByAprobadoFalse()
                 : usuarioRepository.findAll();
         return usuarios.stream().map(UsuarioDto::from).toList();
     }
@@ -83,8 +85,17 @@ public class UsuarioService {
 
         usuario.setRol(req.rol());
         usuario.setSucursal(sucursal);
+        usuario.setAprobado(true);      // al guardar el acceso la cuenta deja de estar pendiente
         usuario.setActivo(req.activo());
         return UsuarioDto.from(usuarioRepository.save(usuario));
+    }
+
+    /** Solicitudes de recuperación con código vigente, para que el administrador entregue el código. */
+    public List<RecuperacionDto> recuperaciones() {
+        LocalDateTime ahora = LocalDateTime.now();
+        return usuarioRepository.findByCodigoRecuperacionIsNotNullAndCodigoExpiraAfter(ahora).stream()
+                .map(u -> RecuperacionDto.from(u, ahora))
+                .toList();
     }
 
     public void eliminar(Long id, Long usuarioActualId) {

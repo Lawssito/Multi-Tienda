@@ -13,6 +13,7 @@ public record UsuarioDto(
         String email,
         String telefono,
         Rol rol,
+        boolean aprobado,
         boolean activo,
         Long sucursalId,
         String sucursalNombre
@@ -24,6 +25,7 @@ public record UsuarioDto(
                 u.getEmail(),
                 u.getTelefono(),
                 u.getRol(),
+                u.isAprobado(),
                 u.isActivo(),
                 u.getSucursal() != null ? u.getSucursal().getId() : null,
                 u.getSucursal() != null ? u.getSucursal().getNombre() : null
