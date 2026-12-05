@@ -14,8 +14,14 @@ import com.bexai.multitienda.model.TipoMovimiento
  */
 sealed class Ruta(val ruta: String) {
 
-    // Pantalla inicial (login).
+    // Pantalla inicial (login) y las de cuenta, comunes a todos los roles.
     data object Login : Ruta("login")
+    data object Registro : Ruta("registro")
+    data object Recuperar : Ruta("recuperar")
+    data object Perfil : Ruta("perfil")
+
+    // Pantalla del administrador (aprobar y gestionar usuarios).
+    data object AdminUsuarios : Ruta("admin/usuarios")
 
     // Pantallas del grafo de operador (las completa la Persona A).
     data object OperadorSucursal : Ruta("operador/sucursal")

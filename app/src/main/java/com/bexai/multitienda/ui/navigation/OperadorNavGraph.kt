@@ -214,6 +214,7 @@ fun NavGraphBuilder.operadorNavGraph(navController: NavHostController) {
                             popUpTo(navController.graph.id) { inclusive = true }
                         }
                     },
+                    onEditarPerfil = { navController.navigate(Ruta.Perfil.ruta) },
                     modifier = Modifier.padding(padding)
                 )
             }

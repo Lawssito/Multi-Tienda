@@ -56,6 +56,7 @@ fun NavGraphBuilder.gerenciaNavGraph(navController: NavHostController) {
                     onCerrarSesion = {
                         navController.navigate(Ruta.Login.ruta) { popUpTo(0) { inclusive = true } }
                     },
+                    onEditarPerfil = { navController.navigate(Ruta.Perfil.ruta) },
                     modifier = Modifier.padding(padding)
                 )
             }
