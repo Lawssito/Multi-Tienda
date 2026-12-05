@@ -4,5 +4,6 @@ package com.bexai.multitienda.model
 enum class Rol {
     OPERADOR,
     ENCARGADO,
-    GERENCIA
+    GERENCIA,
+    ADMINISTRADOR   // aprueba cuentas nuevas y asigna roles
 }
