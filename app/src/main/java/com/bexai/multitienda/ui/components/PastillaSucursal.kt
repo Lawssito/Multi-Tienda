@@ -21,21 +21,24 @@ import androidx.compose.ui.unit.sp
 import com.bexai.multitienda.ui.theme.Azul
 
 /**
- * Pastilla con la sucursal actual. Al tocarla se vuelve a la pantalla de elegir sucursal.
- * La usan las pantallas del encargado (Stock, Diferencias y Alertas).
+ * Pastilla con la sucursal actual. La usan las pantallas del encargado (Stock, Diferencias y
+ * Alertas). Si [onClick] es null queda solo informativa (sin flecha ni toque): el encargado
+ * tiene su sucursal fija.
  */
 @Composable
-fun PastillaSucursal(nombre: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PastillaSucursal(nombre: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Row(
         modifier = modifier
             .background(Color.White, RoundedCornerShape(28.dp))
-            .clickable(onClick = onClick)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = Azul)
         Text(nombre, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Cambiar sucursal", tint = Color(0xFF5B6474))
+        if (onClick != null) {
+            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Cambiar sucursal", tint = Color(0xFF5B6474))
+        }
     }
 }

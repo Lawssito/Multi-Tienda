@@ -26,7 +26,7 @@ En una cadena con varias tiendas el stock real se separa del registrado: llegan 
 - **Stock** de su sucursal con filtros Todos / Quiebre / Bajo stock / Normal. Al tocar un producto puede **declarar una reposición** a gerencia.
 - **Diferencias** del último conteo (faltantes y sobrantes).
 - **Alertas**: cajas por revisar (decide por línea: aceptar, reclamar faltante, esperar segundo envío, devolver, dar de baja o liberar), conteos por aprobar o rechazar, productos bajo el mínimo, ajustes del operador de las últimas 24 h y el estado de sus reposiciones.
-- **Cuenta** y cambio de sucursal.
+- **Cuenta** con su sucursal asignada. Cada encargado trabaja en una sucursal fija (no la elige al entrar).
 
 ### Gerencia
 - **Panel** con el stock total de la red, alertas activas, movimientos del período, stock por sucursal y reportes PDF (reposición sugerida y mermas y pérdidas).
@@ -37,11 +37,12 @@ En una cadena con varias tiendas el stock real se separa del registrado: llegan 
 
 ## Cuentas de prueba
 
-| Rol | Correo | Contraseña |
-|---|---|---|
-| Operador | operador@stockmulti.com | opedemo123 |
-| Encargado | encargado@stockmulti.com | opedemo123 |
-| Gerencia | gerencia@stockmulti.com | opedemo123 |
+| Rol | Correo | Contraseña | Sucursal |
+|---|---|---|---|
+| Operador | operador@stockmulti.com | opedemo123 | La elige al entrar |
+| Encargado | encargado@stockmulti.com | opedemo123 | Sucursal Centro |
+| Encargado | encargado.norte@stockmulti.com | opedemo123 | Sucursal Norte |
+| Gerencia | gerencia@stockmulti.com | opedemo123 | Todas |
 
 La primera vez que se abre, la app carga datos de prueba: 3 sucursales (Sucursal Centro, Sucursal Norte y Bodega Central), productos con stock repartido entre ellas y dos despachos para probar la recepción de cajas: `DSP-0042` y `DSP-0043`.
 

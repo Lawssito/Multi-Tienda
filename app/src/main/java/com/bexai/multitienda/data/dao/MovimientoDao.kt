@@ -3,6 +3,7 @@ package com.bexai.multitienda.data.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Upsert
 import com.bexai.multitienda.model.Movimiento
 import com.bexai.multitienda.model.ResumenDia
 import kotlinx.coroutines.flow.Flow
@@ -47,4 +48,15 @@ interface MovimientoDao {
 
     @Query("SELECT * FROM movimiento ORDER BY fechaHora DESC LIMIT :limite")
     fun listarHistorial(limite: Int = 100): Flow<List<Movimiento>>
+
+    // ---------- Copia local del backend ----------
+
+    @Query("DELETE FROM movimiento")
+    suspend fun borrarTodos()
+
+    @Upsert
+    suspend fun guardar(movimiento: Movimiento)
+
+    @Upsert
+    suspend fun guardarTodos(movimientos: List<Movimiento>)
 }

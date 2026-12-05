@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
-import com.bexai.multitienda.model.TipoMovimiento
 import com.bexai.multitienda.ui.navigation.Ruta
 import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.FondoPantalla
@@ -43,15 +42,7 @@ import com.bexai.multitienda.ui.theme.Rojo
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
 import com.bexai.multitienda.viewmodel.gerencia.GerenciaViewModel
-import java.util.Calendar
 
-
-/** Inicio de hoy, hace 7 días o hace 30 días, en milisegundos. */
-internal fun desdeDias(dias: Int): Long =
-    Calendar.getInstance().apply {
-        add(Calendar.DAY_OF_YEAR, -dias)
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
 
 /**
  * Panel general (mockup "Panel"): stock total de la red, alertas activas, movimientos del
@@ -63,26 +54,19 @@ fun GerenciaPanelView(
     modifier: Modifier = Modifier,
     viewModel: GerenciaViewModel = viewModel()
 ) {
+    val estado by viewModel.panelUi.collectAsState()
+    // Datos que solo usa el reporte PDF de mermas (el filtrado lo hace exportarMermasPdf)
     val productos by viewModel.productos.collectAsState()
     val tiendas by viewModel.tiendas.collectAsState()
-    val alertas by viewModel.alertas.collectAsState()
     val historial by viewModel.historialMovimientos.collectAsState()
-    val ubicaciones by viewModel.stockPorUbicacion.collectAsState()
     val incidencias by viewModel.incidenciasCajas.collectAsState()
     val contexto = LocalContext.current
 
-    var periodo by remember { mutableStateOf("Hoy") }
-    var menu by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }   // menú de período abierto (solo visual)
 
-    val desde = when (periodo) {
-        "Hoy" -> desdeDias(0)
-        "7 días" -> desdeDias(6)
-        else -> desdeDias(29)
-    }
-    val movimientos = historial.filter { it.fechaHora >= desde }
-    val activas = alertas.filter { !it.revisada }
-    val criticas = activas.count { it.critica }
-    val maximo = (ubicaciones.maxOfOrNull { it.total } ?: 1).coerceAtLeast(1)
+    val periodo = estado.periodo
+    val ubicaciones = estado.ubicaciones
+    val maximo = estado.maximoUbicacion
 
     Column(
         modifier = modifier
@@ -112,7 +96,7 @@ fun GerenciaPanelView(
                 )
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     listOf("Hoy", "7 días", "30 días").forEach { op ->
-                        DropdownMenuItem(text = { Text(op) }, onClick = { periodo = op; menu = false })
+                        DropdownMenuItem(text = { Text(op) }, onClick = { viewModel.onPeriodoChange(op); menu = false })
                     }
                 }
             }
@@ -123,8 +107,8 @@ fun GerenciaPanelView(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text("Stock total en la red", fontSize = 16.sp, color = Color.White.copy(alpha = 0.85f))
-            Text("%,d".format(productos.sumOf { it.stock }).replace(',', '.'), fontSize = 48.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Text("unidades · ${tiendas.size} ubicaciones", fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f))
+            Text("%,d".format(estado.stockTotal).replace(',', '.'), fontSize = 48.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            Text("unidades · ${estado.cantidadTiendas} ubicaciones", fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f))
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -133,17 +117,17 @@ fun GerenciaPanelView(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text("Alertas activas", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Peligro)
-                Text("${activas.size}", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = Rojo)
-                Text("$criticas críticas", fontSize = 15.sp, color = Peligro)
+                Text("${estado.alertasActivas}", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = Rojo)
+                Text("${estado.alertasCriticas} críticas", fontSize = 15.sp, color = Peligro)
             }
             Column(
                 modifier = Modifier.weight(1f).background(Color.White, RoundedCornerShape(24.dp)).padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text("Movimientos ${if (periodo == "Hoy") "hoy" else periodo}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextoSecundario)
-                Text("${movimientos.size}", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = TextoPrincipal)
+                Text("${estado.movimientosPeriodo}", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = TextoPrincipal)
                 Text(
-                    "${movimientos.count { it.tipo == TipoMovimiento.ENTRADA }} entradas · ${movimientos.count { it.tipo == TipoMovimiento.SALIDA }} salidas",
+                    "${estado.entradasPeriodo} entradas · ${estado.salidasPeriodo} salidas",
                     fontSize = 14.sp, color = TextoSecundario
                 )
             }
@@ -198,7 +182,7 @@ fun GerenciaPanelView(
             // porque exportan lo que muestran sus filtros)
             Text("Reporte PDF", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = TextoPrincipal)
             FilaReporte("Mermas y pérdidas", "Ajustes y dañados · $periodo") {
-                exportarMermasPdf(contexto, periodo, desde, historial, incidencias, productos, tiendas)
+                exportarMermasPdf(contexto, periodo, estado.desde, historial, incidencias, productos, tiendas)
             }
         }
     }

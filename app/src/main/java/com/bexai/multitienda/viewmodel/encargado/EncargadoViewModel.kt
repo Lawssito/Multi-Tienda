@@ -5,8 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bexai.multitienda.data.local.AppDatabase
 import com.bexai.multitienda.data.local.DemoDataSeeder
+import com.bexai.multitienda.data.repository.InventarioRepository
+import com.bexai.multitienda.data.repository.intentar
 import com.bexai.multitienda.data.repository.ConteoRepository
+import com.bexai.multitienda.data.repository.ErrorUsuario
 import com.bexai.multitienda.data.repository.RecepcionRepository
+import com.bexai.multitienda.data.repository.ReposicionRepository
 import com.bexai.multitienda.data.sesion.SesionSucursal
 import com.bexai.multitienda.model.Conteo
 import com.bexai.multitienda.model.EstadoReposicion
@@ -17,6 +21,7 @@ import com.bexai.multitienda.model.Producto
 import com.bexai.multitienda.model.RecepcionPendiente
 import com.bexai.multitienda.model.Reposicion
 import com.bexai.multitienda.model.Sucursal
+import com.bexai.multitienda.viewmodel.comun.MENSAJE_ERROR_GENERICO
 import com.bexai.multitienda.viewmodel.comun.manejadorErrores
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -62,10 +67,15 @@ class EncargadoViewModel(app: Application) : AndroidViewModel(app) {
     private val db = AppDatabase.obtener(app)
     private val conteoRepo = ConteoRepository(db)
     private val recepcionRepo = RecepcionRepository(db)
+    private val reposicionRepo = ReposicionRepository(db)
     private val errores = manejadorErrores("EncargadoViewModel")
 
     init {
-        viewModelScope.launch(errores) { DemoDataSeeder.sembrar(db) }
+        viewModelScope.launch(errores) {
+            // Sin conexión: datos de prueba. Con sesión: inventario al día desde el backend
+            DemoDataSeeder.sembrar(db)
+            intentar { InventarioRepository(db).sincronizar() }
+        }
     }
 
     // ---------- Sucursal activa ----------
@@ -78,6 +88,18 @@ class EncargadoViewModel(app: Application) : AndroidViewModel(app) {
         .map { it.id as Int? }
         .stateIn(viewModelScope, SharingStarted.Eagerly, SesionSucursal.id)
     val sucursalSeleccionadaId: StateFlow<Int?> = _sucursalSeleccionadaId
+
+    init {
+        // Cada vez que cambia la sucursal se traen sus conteos, recepciones y reposiciones
+        viewModelScope.launch(errores) {
+            _sucursalSeleccionadaId.collect { id ->
+                val sucursal = id ?: SUCURSAL_POR_DEFECTO
+                intentar { conteoRepo.sincronizarSucursal(sucursal) }
+                intentar { recepcionRepo.sincronizarPendientes(sucursal) }
+                intentar { reposicionRepo.sincronizar(sucursal) }
+            }
+        }
+    }
 
     /** Id de la sucursal activa, nunca nulo (usa la por defecto si no hay selección). */
     private val sucursalActivaId: Flow<Int> = _sucursalSeleccionadaId.map { it ?: SUCURSAL_POR_DEFECTO }
@@ -172,7 +194,7 @@ class EncargadoViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Quita del historial una reposición ya resuelta (las pendientes no se pueden eliminar). */
     fun eliminarReposicion(id: Int) {
-        viewModelScope.launch(errores) { db.reposicionDao().eliminarResuelta(id) }
+        viewModelScope.launch(errores) { reposicionRepo.eliminar(id) }
     }
 
     /** Productos bajo el mínimo que todavía no tienen una reposición declarada. */
@@ -187,15 +209,12 @@ class EncargadoViewModel(app: Application) : AndroidViewModel(app) {
     /** Envía a gerencia un pedido de reposición. */
     fun declararReposicion(productoId: Int, cantidad: Int, urgente: Boolean, nota: String, onListo: () -> Unit) {
         viewModelScope.launch(errores) {
-            db.reposicionDao().insertar(
-                Reposicion(
-                    sucursalId = _sucursalSeleccionadaId.value ?: SUCURSAL_POR_DEFECTO,
-                    productoId = productoId,
-                    cantidad = cantidad,
-                    urgente = urgente,
-                    nota = nota.trim(),
-                    fecha = System.currentTimeMillis()
-                )
+            reposicionRepo.declarar(
+                sucursalId = _sucursalSeleccionadaId.value ?: SUCURSAL_POR_DEFECTO,
+                productoId = productoId,
+                cantidad = cantidad,
+                urgente = urgente,
+                nota = nota
             )
             onListo()
         }
@@ -244,16 +263,32 @@ class EncargadoViewModel(app: Application) : AndroidViewModel(app) {
     /** Aprueba el conteo: el stock queda igual a lo contado. */
     fun aprobarConteo(conteoId: Int, onResultado: (String) -> Unit) {
         viewModelScope.launch(errores) {
-            onResultado(if (conteoRepo.aprobar(conteoId)) "Conteo aprobado: stock actualizado" else "El conteo ya no está pendiente")
+            onResultado(
+                resultadoConteo {
+                    if (conteoRepo.aprobar(conteoId)) "Conteo aprobado: stock actualizado" else "El conteo ya no está pendiente"
+                }
+            )
         }
     }
 
     /** Rechaza el conteo sin tocar el stock. */
     fun rechazarConteo(conteoId: Int, onResultado: (String) -> Unit) {
         viewModelScope.launch(errores) {
-            onResultado(if (conteoRepo.rechazar(conteoId)) "Conteo rechazado: el stock no cambió" else "El conteo ya no está pendiente")
+            onResultado(
+                resultadoConteo {
+                    if (conteoRepo.rechazar(conteoId)) "Conteo rechazado: el stock no cambió" else "El conteo ya no está pendiente"
+                }
+            )
         }
     }
+
+    /** Si el backend rechaza la acción (sin conexión, ya revisado, sin permiso) se muestra su mensaje. */
+    private suspend fun resultadoConteo(accion: suspend () -> String): String =
+        try {
+            accion()
+        } catch (e: ErrorUsuario) {
+            e.message ?: MENSAJE_ERROR_GENERICO
+        }
 
     // ---------- Filtros de la pantalla Stock ----------
 

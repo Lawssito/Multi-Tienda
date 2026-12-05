@@ -50,3 +50,14 @@ data class ResumenDespacho(
     val productos: Int,
     val unidades: Int
 )
+
+/**
+ * Producto de un despacho que todavía no se recibe en su sucursal (ninguna recepción de ese
+ * despacho fue enviada). Lo usan las alertas de mínimo de Gerencia.
+ */
+data class DespachoPendiente(
+    val despachoId: Int,
+    val codigo: String,
+    val productoId: Int,
+    val sucursalId: Int
+)

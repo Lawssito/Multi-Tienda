@@ -7,6 +7,7 @@ import com.bexai.multitienda.model.Producto
 import com.bexai.multitienda.model.StockSucursal
 import com.bexai.multitienda.model.Sucursal
 import com.bexai.multitienda.model.TipoMovimiento
+import com.bexai.multitienda.data.sesion.SesionUsuario
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,6 +48,9 @@ object DemoDataSeeder {
     }
 
     suspend fun sembrar(db: AppDatabase) = candado.withLock {
+        // Con sesión en el backend los datos vienen de ahí (InventarioRepository.sincronizar):
+        // los datos de prueba solo se usan en modo sin conexión
+        if (SesionUsuario.token != null) return@withLock
         // ---------- 1. Sucursales ----------
         if (db.sucursalDao().contar() == 0) {
             db.sucursalDao().insertar(

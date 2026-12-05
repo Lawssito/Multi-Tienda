@@ -50,6 +50,7 @@ import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
 import com.bexai.multitienda.viewmodel.encargado.EncargadoViewModel
 import kotlinx.coroutines.launch
+import com.bexai.multitienda.util.Fechas
 
 
 /**
@@ -61,7 +62,6 @@ import kotlinx.coroutines.launch
 fun AlertasEncargadoView(
     navController: NavHostController,
     modifier: Modifier = Modifier,
-    onCambiarSucursal: () -> Unit = {},
     viewModel: EncargadoViewModel = viewModel()
 ) {
     val recepciones by viewModel.recepcionesPendientes.collectAsState()
@@ -88,7 +88,7 @@ fun AlertasEncargadoView(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PastillaSucursal(nombreSucursal, onClick = onCambiarSucursal)
+                    PastillaSucursal(nombreSucursal)
                     Text(
                         if (total == 0) "Sin pendientes" else "$total por resolver",
                         fontSize = 15.sp, color = TextoSecundario
@@ -138,7 +138,7 @@ fun AlertasEncargadoView(
                 item { Seccion("Ajustes del operador (24 h)", ajustes.size) }
                 items(ajustes, key = { "ajuste-${it.id}" }) { a ->
                     val nombre = productos.firstOrNull { it.id == a.productoId }?.nombre ?: "Producto ${a.productoId}"
-                    val hora = java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date(a.fechaHora))
+                    val hora = Fechas.diaHora(a.fechaHora)
                     Column(
                         modifier = Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(18.dp)).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)

@@ -10,9 +10,6 @@ import android.util.Log
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * ReportePdf: genera un PDF simple (título, fecha y una tabla) con [PdfDocument], que trae
@@ -76,7 +73,7 @@ object ReportePdf {
 
             lienzo.drawText(titulo, MARGEN, y, pTitulo)
             y += 16f
-            val ahora = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())
+            val ahora = Fechas.diaHoraCompleta(System.currentTimeMillis())
             lienzo.drawText("$subtitulo · Generado $ahora", MARGEN, y, pSub)
             y += 24f
             cabeceraTabla()

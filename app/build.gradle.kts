@@ -76,4 +76,7 @@ dependencies {
     implementation(libs.androidx.camera.view)
     // --- ML KIT: LECTURA DE CODIGOS ---
     implementation(libs.mlkit.barcode.scanning)
+    // --- RETROFIT: CONSUMO DEL BACKEND ---
+    implementation(libs.retrofit)       // Cliente HTTP
+    implementation(libs.retrofit.gson)  // Convierte JSON <-> data class
 }

@@ -62,11 +62,8 @@ import com.bexai.multitienda.ui.theme.Peligro
 import com.bexai.multitienda.ui.theme.PeligroSuave
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
-import com.bexai.multitienda.viewmodel.gerencia.GerenciaViewModel
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
+import com.bexai.multitienda.util.Fechas
+import com.bexai.multitienda.viewmodel.gerencia.GerenciaHistorialViewModel
 
 internal fun textoDecision(d: String?): String = when (d) {
     DecisionRecepcion.RECLAMAR -> "Reclamar al proveedor"
@@ -79,20 +76,6 @@ internal fun textoDecision(d: String?): String = when (d) {
     else -> d.orEmpty()
 }
 
-private val formatoFecha = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply { isLenient = false }
-
-/** Convierte "dd/MM/aaaa" a milisegundos (inicio del día), o null si no es una fecha válida. */
-private fun parsearFecha(texto: String): Long? = try {
-    formatoFecha.parse(texto.trim())?.time
-} catch (e: Exception) {
-    null
-}
-
-private fun finDelDia(ms: Long): Long = Calendar.getInstance().apply {
-    timeInMillis = ms
-    set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-}.timeInMillis
-
 /**
  * Historial de Gerencia (mockup "Historial"): filtros Tienda, Fecha y Tipo, lista de movimientos
  * y botón Exportar, que abre la hoja "Exportar reporte" (PDF). El tipo "Cajas" muestra las
@@ -102,79 +85,28 @@ private fun finDelDia(ms: Long): Long = Calendar.getInstance().apply {
 @Composable
 fun GerenciaHistorialView(
     modifier: Modifier = Modifier,
-    viewModel: GerenciaViewModel = viewModel()
+    viewModel: GerenciaHistorialViewModel = viewModel()
 ) {
-    val movimientos by viewModel.historialMovimientos.collectAsState()
-    val incidencias by viewModel.incidenciasCajas.collectAsState()
-    val productos by viewModel.productos.collectAsState()
-    val tiendas by viewModel.tiendas.collectAsState()
+    val estado by viewModel.uiState.collectAsState()
+    val filtros = estado.filtros
     val pendiente by HistorialFiltro.pendiente.collectAsState()
     val contexto = LocalContext.current
 
-    var sucursalId by remember { mutableStateOf<Int?>(null) }
-    var fecha by remember { mutableStateOf("Hoy") }
-    var tipo by remember { mutableStateOf("Todos") }
-    var productoId by remember { mutableStateOf<Int?>(null) }
-    var rangoDesde by remember { mutableStateOf<Long?>(null) }
-    var rangoHasta by remember { mutableStateOf<Long?>(null) }
+    // "Ver historial" desde Alertas: el ViewModel aplica el filtro al mostrarse la pantalla
+    LaunchedEffect(pendiente) {
+        pendiente?.let { (prod, suc) -> viewModel.aplicarFiltroPendiente(prod, suc) }
+    }
+
+    // Estado solo visual: diálogo de rango y hoja de exportar
     var pidiendoRango by remember { mutableStateOf(false) }
     var exportando by remember { mutableStateOf(false) }
 
-    // "Ver historial" desde Alertas: se abre filtrado por ese producto y sucursal
-    LaunchedEffect(pendiente) {
-        pendiente?.let { (prod, suc) ->
-            productoId = prod
-            sucursalId = suc
-            fecha = "Todo"
-            tipo = "Todos"
-            HistorialFiltro.pendiente.value = null
-        }
-    }
-
-    // Índices por id (se recalculan solo cuando cambia la lista)
-    val nombresSucursal = remember(tiendas) { tiendas.associate { it.id to it.nombre } }
-    val nombresProducto = remember(productos) { productos.associate { it.id to it.nombre } }
-    fun nombreSucursal(id: Int) = nombresSucursal[id] ?: "Sucursal $id"
-    fun nombreProducto(id: Int) = nombresProducto[id] ?: "Producto $id"
-
-    val desde: Long? = when (fecha) {
-        "Hoy" -> desdeDias(0)
-        "7 días" -> desdeDias(6)
-        "30 días" -> desdeDias(29)
-        "Rango" -> rangoDesde
-        else -> null
-    }
-    val hasta: Long? = if (fecha == "Rango") rangoHasta?.let { finDelDia(it) } else null
-
-    // ---------- Filtrado (se recalcula solo si cambian los datos o un filtro) ----------
-    val movVisibles = remember(movimientos, sucursalId, productoId, desde, hasta, tipo) {
-        movimientos.filter { m ->
-            (sucursalId == null || m.sucursalId == sucursalId) &&
-                (productoId == null || m.productoId == productoId) &&
-                (desde == null || m.fechaHora >= desde) &&
-                (hasta == null || m.fechaHora <= hasta) &&
-                when (tipo) {
-                    "Entrada" -> m.tipo == TipoMovimiento.ENTRADA
-                    "Salida" -> m.tipo == TipoMovimiento.SALIDA
-                    "Ajuste" -> m.tipo == TipoMovimiento.AJUSTE
-                    else -> true
-                }
-        }
-    }
-    val incVisibles = remember(incidencias, sucursalId, productoId, desde, hasta) {
-        incidencias.filter { i ->
-            (sucursalId == null || i.sucursalId == sucursalId) &&
-                (productoId == null || i.productoId == productoId) &&
-                (desde == null || (i.fecha ?: 0L) >= desde) &&
-                (hasta == null || (i.fecha ?: 0L) <= hasta)
-        }
-    }
-    val esCajas = tipo == "Cajas"
-    val total = if (esCajas) incVisibles.size else movVisibles.size
-
-    val textoFecha = if (fecha == "Rango" && rangoDesde != null && rangoHasta != null)
-        "${formatoFecha.format(Date(rangoDesde!!))} – ${formatoFecha.format(Date(rangoHasta!!))}" else fecha
-    val textoTienda = sucursalId?.let { nombreSucursal(it) } ?: "Todas"
+    val esCajas = estado.esCajas
+    val total = estado.total
+    val textoFecha = estado.textoFecha
+    val textoTienda = estado.textoTienda
+    fun nombreSucursal(id: Int) = estado.nombreSucursal(id)
+    fun nombreProducto(id: Int) = estado.nombreProducto(id)
 
     LazyColumn(
         modifier = modifier.fillMaxSize().background(FondoPantalla).statusBarsPadding(),
@@ -200,12 +132,12 @@ fun GerenciaHistorialView(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FiltroCaja("Tienda", textoTienda, Modifier.weight(1f)) { cerrar ->
-                    DropdownMenuItem(text = { Text("Todas") }, onClick = { sucursalId = null; cerrar() })
-                    tiendas.forEach { t -> DropdownMenuItem(text = { Text(t.nombre) }, onClick = { sucursalId = t.id; cerrar() }) }
+                    DropdownMenuItem(text = { Text("Todas") }, onClick = { viewModel.onTiendaChange(null); cerrar() })
+                    estado.tiendas.forEach { t -> DropdownMenuItem(text = { Text(t.nombre) }, onClick = { viewModel.onTiendaChange(t.id); cerrar() }) }
                 }
                 FiltroCaja("Fecha", textoFecha, Modifier.weight(1f)) { cerrar ->
                     listOf("Hoy", "7 días", "30 días", "Todo").forEach { op ->
-                        DropdownMenuItem(text = { Text(op) }, onClick = { fecha = op; cerrar() })
+                        DropdownMenuItem(text = { Text(op) }, onClick = { viewModel.onFechaChange(op); cerrar() })
                     }
                     DropdownMenuItem(text = { Text("Rango…") }, onClick = { pidiendoRango = true; cerrar() })
                 }
@@ -213,22 +145,22 @@ fun GerenciaHistorialView(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FiltroCaja("Tipo", tipo, Modifier.weight(1f)) { cerrar ->
+                FiltroCaja("Tipo", filtros.tipo, Modifier.weight(1f)) { cerrar ->
                     listOf("Todos", "Entrada", "Salida", "Ajuste", "Cajas").forEach { op ->
-                        DropdownMenuItem(text = { Text(op) }, onClick = { tipo = op; cerrar() })
+                        DropdownMenuItem(text = { Text(op) }, onClick = { viewModel.onTipoChange(op); cerrar() })
                     }
                 }
-                if (productoId != null) {
+                if (filtros.productoId != null) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .background(Color.White, RoundedCornerShape(20.dp))
                             .border(BorderStroke(1.dp, Color(0xFFE2E8F0)), RoundedCornerShape(20.dp))
-                            .clickable { productoId = null }
+                            .clickable { viewModel.onQuitarProducto() }
                             .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         Text("Producto ✕", fontSize = 14.sp, color = TextoSecundario)
-                        Text(nombreProducto(productoId!!), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextoPrincipal, maxLines = 1)
+                        Text(nombreProducto(filtros.productoId), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextoPrincipal, maxLines = 1)
                     }
                 } else {
                     Box(modifier = Modifier.weight(1f))
@@ -245,7 +177,7 @@ fun GerenciaHistorialView(
         if (total == 0) item { Text("Sin resultados para estos filtros.", fontSize = 15.sp, color = TextoSecundario) }
 
         if (!esCajas) {
-            items(movVisibles, key = { "mov-${it.id}" }) { m ->
+            items(estado.movimientos, key = { "mov-${it.id}" }) { m ->
                 val (color, fondo, etiqueta) = when (m.tipo) {
                     TipoMovimiento.ENTRADA -> Triple(AzulOscuro, AzulSuave, "Entrada +${m.cantidad}")
                     TipoMovimiento.SALIDA -> Triple(Peligro, PeligroSuave, "Salida −${m.cantidad}")
@@ -258,7 +190,7 @@ fun GerenciaHistorialView(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(nombreProducto(m.productoId), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextoPrincipal)
-                        Text("${fechaHora(m.fechaHora)} · ${nombreSucursal(m.sucursalId)}", fontSize = 14.sp, color = TextoSecundario)
+                        Text("${Fechas.diaHora(m.fechaHora)} · ${nombreSucursal(m.sucursalId)}", fontSize = 14.sp, color = TextoSecundario)
                         if (!m.motivo.isNullOrBlank()) Text(m.motivo, fontSize = 13.sp, color = TextoSecundario)
                     }
                     Text(
@@ -268,7 +200,7 @@ fun GerenciaHistorialView(
                 }
             }
         } else {
-            items(incVisibles, key = { "inc-${it.detalleId}" }) { i ->
+            items(estado.incidencias, key = { "inc-${it.detalleId}" }) { i ->
                 val falta = (i.esperado - i.recibido).coerceAtLeast(0)
                 val sobra = (i.recibido - i.esperado).coerceAtLeast(0)
                 val detalle = listOfNotNull(
@@ -283,7 +215,7 @@ fun GerenciaHistorialView(
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("${i.codigo} · ${nombreSucursal(i.sucursalId)}", fontSize = 14.sp, color = TextoSecundario)
-                        Text(fechaHora(i.fecha), fontSize = 13.sp, color = TextoSecundario)
+                        Text(Fechas.diaHoraOGuion(i.fecha), fontSize = 13.sp, color = TextoSecundario)
                     }
                     Text(i.nombre, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = TextoPrincipal)
                     Text(detalle, fontSize = 14.sp, color = TextoPrincipal)
@@ -304,10 +236,10 @@ fun GerenciaHistorialView(
 
     if (pidiendoRango) {
         DialogoRango(
-            desdeInicial = rangoDesde?.let { formatoFecha.format(Date(it)) } ?: "",
-            hastaInicial = rangoHasta?.let { formatoFecha.format(Date(it)) } ?: "",
+            desdeInicial = filtros.rangoDesde?.let { Fechas.dia(it) } ?: "",
+            hastaInicial = filtros.rangoHasta?.let { Fechas.dia(it) } ?: "",
             onCerrar = { pidiendoRango = false },
-            onAplicar = { d, h -> rangoDesde = d; rangoHasta = h; fecha = "Rango"; pidiendoRango = false }
+            onAplicar = { d, h -> viewModel.onRangoChange(d, h); pidiendoRango = false }
         )
     }
 
@@ -338,10 +270,10 @@ fun GerenciaHistorialView(
                 Text("Filtros aplicados", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextoPrincipal)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val filtros = listOfNotNull(
-                        if (sucursalId == null) "Todas las tiendas" else textoTienda,
+                        if (filtros.sucursalId == null) "Todas las tiendas" else textoTienda,
                         textoFecha,
-                        if (tipo == "Todos") "Todos los tipos" else tipo,
-                        productoId?.let { nombreProducto(it) }
+                        if (filtros.tipo == "Todos") "Todos los tipos" else filtros.tipo,
+                        filtros.productoId?.let { nombreProducto(it) }
                     )
                     filtros.forEach {
                         Text(
@@ -384,8 +316,8 @@ fun GerenciaHistorialView(
                                 contexto = contexto,
                                 esCajas = esCajas,
                                 subtitulo = "$total registros · $textoTienda · $textoFecha",
-                                movimientos = movVisibles,
-                                incidencias = incVisibles,
+                                movimientos = estado.movimientos,
+                                incidencias = estado.incidencias,
                                 nombreProducto = { nombreProducto(it) },
                                 nombreSucursal = { nombreSucursal(it) }
                             )
@@ -434,8 +366,8 @@ private fun DialogoRango(
 ) {
     var desde by remember { mutableStateOf(desdeInicial) }
     var hasta by remember { mutableStateOf(hastaInicial) }
-    val d = parsearFecha(desde)
-    val h = parsearFecha(hasta)
+    val d = Fechas.parsearDia(desde)
+    val h = Fechas.parsearDia(hasta)
     val error = when {
         desde.isNotBlank() && d == null -> "Fecha desde inválida (usa dd/mm/aaaa)"
         hasta.isNotBlank() && h == null -> "Fecha hasta inválida (usa dd/mm/aaaa)"

@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.asStateFlow
 data class SucursalActiva(val id: Int, val nombre: String)
 
 /**
- * SesionSucursal: guarda la sucursal que el operador eligió al entrar.
+ * SesionSucursal: guarda la sucursal que el operador eligió al entrar, o la sucursal fija
+ * del encargado (la asigna LoginViewModel al iniciar sesión con [fijar]).
  *
  * Los ViewModel del operador leen [id] en vez de usar un número fijo. Vive solo en memoria:
  * si Android cierra la app, vuelve a la sucursal 1 hasta que se vuelva a elegir.
@@ -24,5 +25,10 @@ object SesionSucursal {
 
     fun elegir(sucursal: Sucursal) {
         _actual.value = SucursalActiva(sucursal.id, sucursal.nombre)
+    }
+
+    /** Fija la sucursal por id y nombre (la usa el login del encargado, que tiene sucursal asignada). */
+    fun fijar(id: Int, nombre: String) {
+        _actual.value = SucursalActiva(id, nombre)
     }
 }

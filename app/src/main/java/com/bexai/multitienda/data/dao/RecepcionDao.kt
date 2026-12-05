@@ -3,8 +3,10 @@ package com.bexai.multitienda.data.dao
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Upsert
 import com.bexai.multitienda.model.EstadoRecepcion
 import com.bexai.multitienda.model.IncidenciaCaja
 import com.bexai.multitienda.model.LineaRecepcion
@@ -100,4 +102,30 @@ interface RecepcionDao {
         LIMIT 200
     """)
     fun incidencias(): Flow<List<IncidenciaCaja>>
+
+    // ---------- Copia local de las recepciones del backend ----------
+
+    /** Inserta o actualiza sin borrar la fila (un REPLACE borraría sus líneas). */
+    @Upsert
+    suspend fun guardar(recepcion: Recepcion)
+
+    @Query("DELETE FROM RecepcionDetalle WHERE recepcionId = :recepcionId")
+    suspend fun borrarDetalles(recepcionId: Int)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarDetalles(detalles: List<RecepcionDetalle>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarDetalle(detalle: RecepcionDetalle)
+
+    // Deja una sola recepción EN_CURSO por caja y sucursal: la que devolvió el backend
+    @Query("""
+        DELETE FROM Recepcion
+        WHERE despachoId = :despachoId AND sucursalId = :sucursalId AND estado = 'EN_CURSO' AND id != :idVigente
+    """)
+    suspend fun borrarOtrasEnCurso(despachoId: Int, sucursalId: Int, idVigente: Int)
+
+    // Recepciones ENVIADA que el backend ya no tiene por revisar
+    @Query("DELETE FROM Recepcion WHERE sucursalId = :sucursalId AND estado = 'ENVIADA' AND id NOT IN (:vigentes)")
+    suspend fun borrarEnviadasExcepto(sucursalId: Int, vigentes: List<Int>)
 }

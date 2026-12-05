@@ -15,4 +15,10 @@ interface AlertaRevisadaDao {
 
     @Query("SELECT * FROM AlertaRevisada")
     fun todas(): Flow<List<AlertaRevisada>>
+
+    @Query("DELETE FROM AlertaRevisada")
+    suspend fun borrarTodas()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertarTodas(marcas: List<AlertaRevisada>)
 }

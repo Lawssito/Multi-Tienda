@@ -94,7 +94,8 @@ class RecepcionViewModel(app: Application, estadoGuardado: SavedStateHandle) : A
         val id = recepcionId.value ?: return
         viewModelScope.launch(errores) {
             val alertas = repo.lineasUnaVez(id).count { it.conProblema }
-            if (repo.enviar(id)) onListo(alertas)
+            repo.enviar(id)
+            onListo(alertas)
         }
     }
 }

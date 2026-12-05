@@ -3,11 +3,9 @@ package com.bexai.multitienda.viewmodel.operador
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import com.bexai.multitienda.data.local.AppDatabase
+import com.bexai.multitienda.data.repository.ConteoRepository
 import com.bexai.multitienda.data.sesion.SesionSucursal
-import com.bexai.multitienda.model.Conteo
-import com.bexai.multitienda.model.EstadoConteo
 import com.bexai.multitienda.model.LineaConteo
 import com.bexai.multitienda.viewmodel.comun.manejadorErrores
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,10 +17,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.abs
+import com.bexai.multitienda.util.Fechas
 
 /** Estado de las pantallas Conteo y Resumen del conteo (ambas comparten este ViewModel). */
 data class ConteoUiState(
@@ -46,8 +42,8 @@ data class ConteoUiState(
 /**
  * ConteoViewModel: conteo masivo del operador.
  *
- * Al abrirse retoma el conteo EN_CURSO de la sucursal o crea uno nuevo, congelando el stock
- * de ese momento. Las lecturas las hace el Escáner (modo Conteo); aquí solo se observa la
+ * Al abrirse le pide al backend el conteo EN_CURSO de la sucursal (o uno nuevo, con el stock
+ * congelado) y lo guarda en Room. Las lecturas las hace el Escáner (modo Conteo); aquí solo se observa la
  * lista, se marca "recontar" y se envía al encargado.
  */
 class ConteoViewModel(app: Application) : AndroidViewModel(app) {
@@ -56,6 +52,7 @@ class ConteoViewModel(app: Application) : AndroidViewModel(app) {
 
     private val db = AppDatabase.obtener(app)
     private val dao = db.conteoDao()
+    private val repo = ConteoRepository(db)
     private val sucursalId: Int get() = SesionSucursal.id   // la que eligió el operador
     private val errores = manejadorErrores("ConteoViewModel")
 
@@ -65,29 +62,12 @@ class ConteoViewModel(app: Application) : AndroidViewModel(app) {
     private val horaInicio = MutableStateFlow("")
 
     init {
-        // Retoma el conteo en curso de la sucursal; si no hay, crea uno nuevo.
-        // Si el conteo en curso no tiene ningún producto contado (por ejemplo, se abrió por error),
-        // se descarta y se crea otro, para no trabajar con un stock congelado antiguo.
+        // El backend retoma el conteo en curso de la sucursal o crea uno nuevo con el stock
+        // congelado. La respuesta (conteo y líneas) queda en Room y la pantalla la observa.
         viewModelScope.launch(errores) {
-            val existente = dao.enCurso(sucursalId)
-            val vacio = existente != null && dao.lineasContadas(existente.id).isEmpty()
-            val id: Int
-            val inicio: Long
-            if (existente != null && !vacio) {
-                id = existente.id
-                inicio = existente.fechaInicio
-            } else {
-                inicio = System.currentTimeMillis()
-                // Crea el conteo y congela el stock de todos los productos, todo o nada
-                id = db.withTransaction {
-                    if (existente != null) dao.eliminar(existente.id)
-                    val nuevo = dao.insertar(Conteo(sucursalId = sucursalId, fechaInicio = inicio)).toInt()
-                    dao.congelarStock(nuevo, sucursalId)
-                    nuevo
-                }
-            }
-            horaInicio.value = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(inicio))
-            conteoId.value = id
+            val conteo = repo.iniciar(sucursalId)
+            horaInicio.value = Fechas.hora(conteo.fechaInicio)
+            conteoId.value = conteo.id
         }
     }
 
@@ -120,7 +100,9 @@ class ConteoViewModel(app: Application) : AndroidViewModel(app) {
     fun recontar(productoId: Int) {
         viewModelScope.launch(errores) {
             val id = conteoId.value ?: return@launch
-            dao.marcarRecontar(id, productoId)
+            // Conserva lo contado y solo marca la línea para recontar
+            val actual = dao.buscarDetalle(id, productoId)
+            repo.contar(id, productoId, actual?.contado, recontar = true)
         }
     }
 
@@ -132,7 +114,7 @@ class ConteoViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(errores) {
             val id = conteoId.value ?: return@launch
             val diferencias = uiState.value.conDiferencia
-            dao.cambiarEstado(id, EstadoConteo.ENVIADO, System.currentTimeMillis())
+            repo.enviar(id)
             alTerminar(diferencias)
         }
     }

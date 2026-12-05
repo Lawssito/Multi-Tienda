@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: stockmulti-backend
+  datasource:
+    # En tu PC usa los valores por defecto; en Render se definen DB_URL, DB_USER y DB_PASSWORD
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/stockmulti}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    open-in-view: false
+  jackson:
+    deserialization:
+      # Si la app no manda un campo numérico o booleano, se usa 0 / false en vez de responder 400
+      fail-on-null-for-primitives: false
+
+server:
+  port: ${PORT:8080}
+
+# Configuración propia de StockMulti
+app:
+  jwt:
+    # Clave para firmar los tokens (mínimo 32 caracteres). Va en una variable de entorno, nunca en el repo.
+    secret: ${JWT_SECRET}
+    expiracion-horas: 12
+  # Zona horaria para el "resumen del día"
+  zona-horaria: America/Santiago

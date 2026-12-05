@@ -3,37 +3,37 @@ package com.bexai.multitienda.data.repository
 import androidx.room.withTransaction
 import com.bexai.multitienda.data.local.AppDatabase
 import com.bexai.multitienda.model.Conteo
+import com.bexai.multitienda.model.ConteoDetalle
 import com.bexai.multitienda.model.EstadoConteo
 import com.bexai.multitienda.model.LineaConteo
-import com.bexai.multitienda.model.Movimiento
-import com.bexai.multitienda.model.TipoMovimiento
+import com.bexai.multitienda.service.ApiService
+import com.bexai.multitienda.service.RetrofitService
+import com.bexai.multitienda.service.dto.ContarRequest
+import com.bexai.multitienda.service.dto.ConteoDto
+import com.bexai.multitienda.service.dto.IdSucursalRequest
+import com.bexai.multitienda.service.dto.LineaConteoDto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * ConteoRepository: la revisión de un conteo masivo por parte del encargado.
+ * ConteoRepository: conteos masivos contra el BACKEND, con copia en Room.
  *
- * El operador cuenta y envía (estado ENVIADO). El stock NO cambia al enviar: solo cambia
- * cuando el encargado aprueba. La pantalla del encargado solo necesita llamar a estas funciones:
+ * El operador inicia, cuenta y envía (estado ENVIADO). El stock NO cambia al enviar: solo
+ * cambia cuando el encargado aprueba, y eso lo hace el backend en una sola transacción.
  *
- * - [enviados]: conteos de una sucursal que esperan revisión.
- * - [diferencias]: las líneas de un conteo donde lo contado no coincide con el sistema.
- * - [aprobar]: genera un Ajuste "Conteo masivo" por cada diferencia, deja el stock igual a
- *   lo contado y marca el conteo como APROBADO. Todo en una sola transacción.
- * - [rechazar]: marca el conteo como RECHAZADO sin tocar el stock.
- *
- * Reglas:
- * - Solo se puede aprobar o rechazar un conteo ENVIADO; con cualquier otro estado no hace
- *   nada y devuelve false (así un doble toque no aplica los ajustes dos veces).
- * - Los productos "sin contar" no generan ajuste.
- * - La aprobación manda sobre el stock: queda igual a lo contado, aunque haya habido
- *   Entradas o Salidas mientras el conteo esperaba.
+ * - Cada acción va primero al backend; con su respuesta se actualiza la copia en Room.
+ * - Las pantallas siguen leyendo Room (Flow), igual que antes.
+ * - Solo se puede aprobar o rechazar un conteo ENVIADO: el backend responde 409 si no lo está,
+ *   así un doble toque no aplica los ajustes dos veces.
  */
-class ConteoRepository(private val db: AppDatabase) {
+class ConteoRepository(
+    private val db: AppDatabase,
+    private val api: ApiService = RetrofitService.api
+) {
 
     private val conteoDao = db.conteoDao()
-    private val movimientoDao = db.movimientoDao()
-    private val existencias = ExistenciasRepository(db)
+
+    // ---------- Lectura (Room) ----------
 
     fun enviados(sucursalId: Int): Flow<List<Conteo>> = conteoDao.enviados(sucursalId)
 
@@ -44,37 +44,103 @@ class ConteoRepository(private val db: AppDatabase) {
     /** Último conteo enviado por el operador, sea cual sea su estado actual. */
     fun ultimoConteo(sucursalId: Int): Flow<Conteo?> = conteoDao.ultimoEnviadoOAprobado(sucursalId)
 
-    /** @return true si se aprobó; false si el conteo no existe o no estaba ENVIADO. */
-    suspend fun aprobar(conteoId: Int): Boolean = db.withTransaction {
-        val conteo = conteoDao.buscar(conteoId)
-        if (conteo == null || conteo.estado != EstadoConteo.ENVIADO) return@withTransaction false
+    // ---------- Conversión DTO -> modelo de Room ----------
 
-        val ahora = System.currentTimeMillis()
-        conteoDao.lineasContadas(conteoId)
-            .filter { it.diferencia != 0 }
-            .forEach { linea ->
-                movimientoDao.insertar(
-                    Movimiento(
-                        productoId = linea.productoId,
-                        sucursalId = conteo.sucursalId,
-                        tipo = TipoMovimiento.AJUSTE,
-                        cantidad = linea.contado,      // el ajuste guarda la nueva cantidad
-                        motivo = "Conteo masivo",
-                        fechaHora = ahora
-                    )
-                )
-                existencias.fijar(linea.productoId, conteo.sucursalId, linea.contado)
-            }
-        conteoDao.cambiarEstado(conteoId, EstadoConteo.APROBADO, conteo.fechaEnvio)
-        true
+    private fun ConteoDto.aConteo() = Conteo(
+        id = id.toInt(),
+        sucursalId = sucursalId.toInt(),
+        estado = estado,
+        fechaInicio = fechaInicio ?: 0L,
+        fechaEnvio = fechaEnvio
+    )
+
+    // En Room "recontar" se guarda como actualizado = RECONTAR (-1)
+    private fun LineaConteoDto.aDetalle(conteoId: Int, id: Int = 0) = ConteoDetalle(
+        id = id,
+        conteoId = conteoId,
+        productoId = productoId.toInt(),
+        contado = contado,
+        sistema = sistema,
+        actualizado = if (recontar) ConteoDetalle.RECONTAR else actualizado ?: 0L
+    )
+
+    /** Guarda el conteo y reemplaza sus líneas por las del backend. */
+    private suspend fun guardarLocal(dto: ConteoDto) = db.withTransaction {
+        val conteoId = dto.id.toInt()
+        conteoDao.guardarConteo(dto.aConteo())
+        conteoDao.borrarDetalles(conteoId)
+        // Solo productos que existen en Room (la línea tiene clave foránea al producto)
+        val productos = db.productoDao().ids().toSet()
+        conteoDao.guardarDetalles(
+            dto.lineas.filter { it.productoId.toInt() in productos }.map { it.aDetalle(conteoId) }
+        )
     }
 
-    /** @return true si se rechazó; false si el conteo no existe o no estaba ENVIADO. */
-    suspend fun rechazar(conteoId: Int): Boolean = db.withTransaction {
-        val conteo = conteoDao.buscar(conteoId)
-        if (conteo == null || conteo.estado != EstadoConteo.ENVIADO) return@withTransaction false
+    // ---------- Operador ----------
 
-        conteoDao.cambiarEstado(conteoId, EstadoConteo.RECHAZADO, conteo.fechaEnvio)
-        true
+    /** Retoma el conteo en curso de la sucursal o crea uno nuevo (el backend congela el stock). */
+    suspend fun iniciar(sucursalId: Int): Conteo {
+        val dto = llamar { api.iniciarConteo(IdSucursalRequest(sucursalId.toLong())) }
+        guardarLocal(dto)
+        conteoDao.borrarOtrosEnCurso(sucursalId, dto.id.toInt())
+        return dto.aConteo()
+    }
+
+    /**
+     * Guarda lo contado de un producto. [contado] = null lo deja "sin contar";
+     * [recontar] = true lo marca para volver a contarlo.
+     */
+    suspend fun contar(conteoId: Int, productoId: Int, contado: Int?, recontar: Boolean = false) {
+        val linea = llamar {
+            api.contar(conteoId.toLong(), productoId.toLong(), ContarRequest(contado, recontar))
+        }
+        val previo = conteoDao.buscarDetalle(conteoId, productoId)
+        conteoDao.guardarDetalle(linea.aDetalle(conteoId, previo?.id ?: 0))
+    }
+
+    /** Envía el conteo al encargado: pasa a ENVIADO y el stock todavía no cambia. */
+    suspend fun enviar(conteoId: Int) {
+        guardarLocal(llamar { api.enviarConteo(conteoId.toLong()) })
+    }
+
+    // ---------- Encargado ----------
+
+    /** @return true si se aprobó; false si en la copia local ya no estaba ENVIADO. */
+    suspend fun aprobar(conteoId: Int): Boolean {
+        if (conteoDao.buscar(conteoId)?.estado != EstadoConteo.ENVIADO) return false
+        guardarLocal(llamar { api.aprobarConteo(conteoId.toLong()) })
+        // El backend registró los ajustes "Conteo masivo": se trae el stock y los movimientos nuevos
+        intentar {
+            val inventario = InventarioRepository(db, api)
+            inventario.sincronizarCatalogo()
+            inventario.sincronizarMovimientos()
+        }
+        return true
+    }
+
+    /** @return true si se rechazó; false si en la copia local ya no estaba ENVIADO. */
+    suspend fun rechazar(conteoId: Int): Boolean {
+        if (conteoDao.buscar(conteoId)?.estado != EstadoConteo.ENVIADO) return false
+        guardarLocal(llamar { api.rechazarConteo(conteoId.toLong()) })
+        return true
+    }
+
+    // ---------- Sincronización (backend -> Room) ----------
+
+    /** Conteos por aprobar y último conteo enviado de una sucursal (pantallas del encargado). */
+    suspend fun sincronizarSucursal(sucursalId: Int) {
+        val pendientes = llamar { api.listarConteos(sucursalId.toLong()) }
+        pendientes.forEach { guardarLocal(it) }
+        conteoDao.borrarEnviadosExcepto(sucursalId, pendientes.map { it.id.toInt() })
+        // 404 si la sucursal todavía no tiene conteos enviados: no es un error
+        intentar { guardarLocal(llamar { api.ultimoConteo(sucursalId.toLong()) }) }
+    }
+
+    /** Trae los conteos que tienen descalces (alertas de gerencia). */
+    suspend fun sincronizarDescalces() {
+        llamar { api.descalces() }
+            .map { it.conteoId }
+            .distinct()
+            .forEach { id -> guardarLocal(llamar { api.obtenerConteo(id) }) }
     }
 }
