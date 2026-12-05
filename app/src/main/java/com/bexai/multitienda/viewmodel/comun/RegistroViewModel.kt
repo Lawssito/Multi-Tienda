@@ -27,7 +27,7 @@ data class RegistroUiState(
 )
 
 /**
- * RegistroViewModel: valida el formulario y crea la cuenta con UsuarioRepository (Room).
+ * RegistroViewModel: valida el formulario y crea la cuenta en el backend con UsuarioRepository.
  * La cuenta queda pendiente: un administrador debe aprobarla y asignarle rol antes de poder entrar.
  */
 class RegistroViewModel(app: Application) : AndroidViewModel(app) {

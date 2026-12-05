@@ -1,33 +1,61 @@
 package com.bexai.multitienda.data.repository
 
 import com.bexai.multitienda.data.dao.UsuarioDao
+import com.bexai.multitienda.data.sesion.SesionUsuario
 import com.bexai.multitienda.model.Rol
 import com.bexai.multitienda.model.Usuario
+import com.bexai.multitienda.service.ApiService
+import com.bexai.multitienda.service.RetrofitService
+import com.bexai.multitienda.service.dto.AccesoRequest
+import com.bexai.multitienda.service.dto.CambiarPasswordRequest
+import com.bexai.multitienda.service.dto.EmailRequest
+import com.bexai.multitienda.service.dto.LoginRequest
+import com.bexai.multitienda.service.dto.PerfilRequest
+import com.bexai.multitienda.service.dto.RegistroRequest
+import com.bexai.multitienda.service.dto.RestablecerRequest
+import com.bexai.multitienda.service.dto.UsuarioDto
 import com.bexai.multitienda.util.Seguridad
 import kotlinx.coroutines.flow.Flow
-import kotlin.random.Random
-
-/** Error de una regla de negocio: su mensaje se muestra tal cual en la pantalla. */
-class ErrorUsuario(mensaje: String) : Exception(mensaje)
 
 /**
- * UsuarioRepository: toda la lógica de cuentas sobre Room.
- * Login, registro, recuperación de contraseña, perfil y administración de usuarios.
+ * UsuarioRepository: cuentas de usuario contra el BACKEND (Retrofit), con Room como caché.
  *
- * Los ViewModel solo llaman a estas funciones; cuando se conecte el backend con Retrofit,
- * se cambia el interior de este repositorio y las pantallas no se tocan.
- * Si una regla no se cumple se lanza [ErrorUsuario] con el mensaje para el usuario.
+ * - Login, registro, recuperación, perfil y administración llaman a la API.
+ * - Lo que devuelve el backend se guarda en Room: así la pantalla del administrador
+ *   sigue leyendo sus listas como Flow, y el login funciona sin conexión con la última
+ *   clave usada en este celular.
+ *
+ * Los ViewModel no saben de dónde salen los datos: solo llaman a estas funciones.
+ * [api] se puede reemplazar por un mock en las pruebas unitarias.
  */
-class UsuarioRepository(private val dao: UsuarioDao) {
+class UsuarioRepository(
+    private val dao: UsuarioDao,
+    private val api: ApiService = RetrofitService.api
+) {
 
     companion object {
         const val CLAVE_DEMO = "opedemo123"
-        private const val MINUTOS_CODIGO = 15
     }
 
-    // ---------- Datos de prueba ----------
+    /** Convierte el usuario del backend al modelo de Room. [password] es el hash guardado en este celular. */
+    private fun UsuarioDto.aUsuario(password: String) = Usuario(
+        id = id.toInt(),
+        nombre = nombre,
+        email = email,
+        password = password,
+        rol = rol,
+        sucursalId = sucursalId?.toInt(),
+        telefono = telefono?.ifBlank { null },
+        aprobado = aprobado,
+        activo = activo
+    )
 
-    /** Crea las cuentas demo la primera vez (la tabla está vacía). Mismas cuentas que el backend. */
+    /** Hash de la clave guardado localmente para ese correo ("" si no hay: no permite login sin conexión). */
+    private suspend fun claveLocal(email: String): String = dao.buscarPorEmail(email)?.password.orEmpty()
+
+    // ---------- Datos de prueba (modo sin conexión) ----------
+
+    /** Crea las cuentas demo la primera vez (tabla vacía), para poder entrar aunque el backend no responda. */
     suspend fun sembrarCuentasDemo() {
         if (dao.contar() > 0) return
         val clave = Seguridad.hash(CLAVE_DEMO)
@@ -35,9 +63,7 @@ class UsuarioRepository(private val dao: UsuarioDao) {
             listOf(
                 Usuario(nombre = "Administrador Demo", email = "admin@stockmulti.com", password = clave, rol = Rol.ADMINISTRADOR),
                 Usuario(nombre = "Operador Demo", email = "operador@stockmulti.com", password = clave, rol = Rol.OPERADOR),
-                // Encargado de la Sucursal Centro (id 1 en DemoDataSeeder)
                 Usuario(nombre = "Encargado Demo", email = "encargado@stockmulti.com", password = clave, rol = Rol.ENCARGADO, sucursalId = 1),
-                // Encargado de la Sucursal Norte (id 2 en DemoDataSeeder)
                 Usuario(nombre = "Encargado Norte", email = "encargado.norte@stockmulti.com", password = clave, rol = Rol.ENCARGADO, sucursalId = 2),
                 Usuario(nombre = "Gerencia Demo", email = "gerencia@stockmulti.com", password = clave, rol = Rol.GERENCIA)
             )
@@ -46,110 +72,107 @@ class UsuarioRepository(private val dao: UsuarioDao) {
 
     // ---------- Login y registro ----------
 
-    /** Devuelve el usuario si correo y clave son correctos y la cuenta está aprobada. */
+    /**
+     * Login contra el backend. Si responde bien, guarda el token en SesionUsuario y una copia
+     * del usuario en Room (con el hash de la clave, para el modo sin conexión).
+     * Si el backend no responde, intenta con la copia local.
+     */
     suspend fun autenticar(email: String, password: String): Usuario {
+        return try {
+            val respuesta = llamar { api.login(LoginRequest(email.trim(), password)) }
+            SesionUsuario.guardarToken(respuesta.token)
+            val usuario = respuesta.usuario.aUsuario(Seguridad.hash(password))
+            dao.guardar(usuario)
+            usuario
+        } catch (e: SinConexion) {
+            SesionUsuario.guardarToken(null)
+            autenticarSinConexion(email, password)
+        }
+    }
+
+    /** Login con la copia local de Room (solo cuentas que ya entraron en este celular o las demo). */
+    private suspend fun autenticarSinConexion(email: String, password: String): Usuario {
         val usuario = dao.buscarPorEmail(email.trim())
-        // Mismo mensaje si el correo no existe o la clave está mal: no revela qué correos existen
         if (usuario == null || usuario.password != Seguridad.hash(password)) {
-            throw ErrorUsuario("Correo o contraseña incorrectos")
+            throw ErrorUsuario("Sin conexión con el servidor y no hay datos guardados de esta cuenta")
         }
-        if (!usuario.aprobado) {
-            throw ErrorUsuario("Tu cuenta está pendiente de aprobación por un administrador")
-        }
-        if (!usuario.activo) {
-            throw ErrorUsuario("Tu cuenta está desactivada. Contacta al administrador")
-        }
+        if (!usuario.aprobado) throw ErrorUsuario("Tu cuenta está pendiente de aprobación por un administrador")
+        if (!usuario.activo) throw ErrorUsuario("Tu cuenta está desactivada. Contacta al administrador")
         return usuario
     }
 
-    /** Crea una cuenta pendiente (aprobado = false) con rol OPERADOR por defecto. */
+    /** Crea la cuenta en el backend: queda pendiente hasta que el administrador la apruebe. */
     suspend fun registrar(nombre: String, email: String, telefono: String, password: String) {
-        val correo = email.trim().lowercase()
-        if (dao.buscarPorEmail(correo) != null) throw ErrorUsuario("Ya existe una cuenta con ese correo")
-        dao.insertar(
-            Usuario(
-                nombre = nombre.trim(),
-                email = correo,
-                telefono = telefono.trim().ifBlank { null },
-                password = Seguridad.hash(password),
-                rol = Rol.OPERADOR,
-                aprobado = false,
-                activo = false
-            )
-        )
+        llamar { api.registrar(RegistroRequest(nombre.trim(), email.trim().lowercase(), telefono.trim(), password)) }
     }
 
     // ---------- Recuperación de contraseña ----------
 
-    /**
-     * Genera un código de 6 dígitos que vence en 15 minutos.
-     * El código NO se devuelve a la pantalla: solo lo ve el administrador,
-     * que se lo entrega al usuario (no hay servicio de correo).
-     */
+    /** El backend genera el código; NO lo devuelve: lo ve el administrador y se lo entrega al usuario. */
     suspend fun solicitarCodigo(email: String) {
-        val usuario = dao.buscarPorEmail(email.trim()) ?: throw ErrorUsuario("No existe una cuenta con ese correo")
-        val codigo = "%06d".format(Random.nextInt(1_000_000))
-        dao.actualizar(
-            usuario.copy(
-                codigoRecuperacion = codigo,
-                codigoExpira = System.currentTimeMillis() + MINUTOS_CODIGO * 60_000L
-            )
-        )
+        llamar { api.solicitarCodigo(EmailRequest(email.trim())) }
     }
 
-    /** Cambia la contraseña si el código es correcto y no venció. El código es de un solo uso. */
+    /** Cambia la contraseña con el código. También actualiza la copia local, si existe. */
     suspend fun restablecer(email: String, codigo: String, nuevaPassword: String) {
-        val usuario = dao.buscarPorEmail(email.trim()) ?: throw ErrorUsuario("No existe una cuenta con ese correo")
-        val vigente = usuario.codigoExpira != null && usuario.codigoExpira > System.currentTimeMillis()
-        if (usuario.codigoRecuperacion != codigo || !vigente) {
-            throw ErrorUsuario("El código es incorrecto o ya venció")
-        }
-        dao.actualizar(
-            usuario.copy(password = Seguridad.hash(nuevaPassword), codigoRecuperacion = null, codigoExpira = null)
-        )
+        llamar { api.restablecer(RestablecerRequest(email.trim(), codigo, nuevaPassword)) }
+        dao.buscarPorEmail(email.trim())?.let { dao.actualizar(it.copy(password = Seguridad.hash(nuevaPassword))) }
     }
 
-    // ---------- Perfil ----------
-
-    suspend fun buscar(id: Int): Usuario = dao.buscarPorId(id) ?: throw ErrorUsuario("La cuenta ya no existe")
+    // ---------- Perfil (usa el token de la sesión) ----------
 
     suspend fun actualizarPerfil(id: Int, nombre: String, telefono: String): Usuario {
-        val actualizado = buscar(id).copy(nombre = nombre.trim(), telefono = telefono.trim().ifBlank { null })
-        dao.actualizar(actualizado)
+        val dto = llamar { api.actualizarPerfil(PerfilRequest(nombre.trim(), telefono.trim())) }
+        val actualizado = dto.aUsuario(claveLocal(dto.email))
+        dao.guardar(actualizado)
         return actualizado
     }
 
     suspend fun cambiarPassword(id: Int, actual: String, nueva: String) {
-        val usuario = buscar(id)
-        if (usuario.password != Seguridad.hash(actual)) throw ErrorUsuario("La contraseña actual no es correcta")
-        dao.actualizar(usuario.copy(password = Seguridad.hash(nueva)))
+        llamar { api.cambiarPassword(CambiarPasswordRequest(actual, nueva)) }
+        dao.buscarPorId(id)?.let { dao.actualizar(it.copy(password = Seguridad.hash(nueva))) }
     }
 
     // ---------- Administración (rol ADMINISTRADOR) ----------
 
+    // Las listas salen de Room (Flow): se actualizan solas cada vez que sincronizarUsuarios() escribe.
     fun pendientes(): Flow<List<Usuario>> = dao.pendientes()
 
     fun aprobados(): Flow<List<Usuario>> = dao.aprobados()
 
-    /** Cuentas que pidieron recuperar su contraseña (con el código que el admin les entrega). */
     fun solicitudesRecuperacion(): Flow<List<Usuario>> = dao.conCodigoRecuperacion()
 
-    /** Aprueba o edita una cuenta: rol, sucursal (obligatoria para ENCARGADO) y si queda activa.
-     *  Al guardar, la cuenta queda aprobada (sale de "pendientes" aunque se deje desactivada). */
+    /**
+     * Trae todas las cuentas y los códigos de recuperación vigentes del backend
+     * y reemplaza la copia local. Conserva el hash de clave de quienes ya entraron en este celular.
+     */
+    suspend fun sincronizarUsuarios() {
+        val usuarios = llamar { api.listarUsuarios() }
+        val codigos = llamar { api.recuperaciones() }.associateBy { it.id }
+        val claves = dao.todos().associate { it.email.lowercase() to it.password }
+        val ahora = System.currentTimeMillis()
+
+        val copiaLocal = usuarios.map { dto ->
+            val recuperacion = codigos[dto.id]
+            dto.aUsuario(claves[dto.email.lowercase()].orEmpty()).copy(
+                codigoRecuperacion = recuperacion?.codigo,
+                codigoExpira = recuperacion?.let { ahora + it.segundosRestantes * 1000 }
+            )
+        }
+        dao.borrarTodos()
+        dao.insertarTodos(copiaLocal)
+    }
+
+    /** Aprueba o edita una cuenta: rol, sucursal (obligatoria para ENCARGADO) y si queda activa. */
     suspend fun asignarAcceso(id: Int, rol: Rol, sucursalId: Int?, activo: Boolean) {
         if (rol == Rol.ENCARGADO && sucursalId == null) throw ErrorUsuario("El encargado necesita una sucursal")
-        val usuario = buscar(id)
-        dao.actualizar(
-            usuario.copy(
-                rol = rol,
-                sucursalId = if (rol == Rol.ENCARGADO) sucursalId else null,
-                aprobado = true,
-                activo = activo
-            )
-        )
+        val sucursal = if (rol == Rol.ENCARGADO) sucursalId?.toLong() else null
+        llamar { api.asignarAcceso(id.toLong(), AccesoRequest(rol, sucursal, activo)) }
+        sincronizarUsuarios()
     }
 
     suspend fun eliminar(id: Int) {
-        dao.eliminar(buscar(id))
+        llamarSinRespuesta { api.eliminarUsuario(id.toLong()) }
+        sincronizarUsuarios()
     }
 }

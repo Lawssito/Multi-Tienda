@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ fun AdminUsuariosView(
     val sucursales by viewModel.sucursales.collectAsState()
     val solicitudes by viewModel.solicitudesRecuperacion.collectAsState()
     val mensaje by viewModel.mensaje.collectAsState()
+    val cargando by viewModel.cargando.collectAsState()
 
     // Cuenta que se está aprobando o editando en el diálogo (null = diálogo cerrado)
     var editando by remember { mutableStateOf<Usuario?>(null) }
@@ -89,6 +91,10 @@ fun AdminUsuariosView(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Usuarios", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = TextoPrincipal)
                 Text("Administrador", color = TextoSecundario)
+            }
+            // Vuelve a pedir al backend las cuentas y los códigos de recuperación
+            IconButton(onClick = viewModel::actualizar, enabled = !cargando) {
+                Icon(Icons.Filled.Refresh, contentDescription = "Actualizar")
             }
             IconButton(onClick = onPerfil) { Icon(Icons.Filled.Person, contentDescription = "Mi perfil") }
             IconButton(onClick = onCerrarSesion) { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar sesión") }

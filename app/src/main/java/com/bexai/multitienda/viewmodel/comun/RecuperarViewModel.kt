@@ -27,7 +27,7 @@ data class RecuperarUiState(
 )
 
 /**
- * RecuperarViewModel (usa UsuarioRepository sobre Room):
+ * RecuperarViewModel (usa UsuarioRepository contra el backend):
  * 1. Genera un código de 6 dígitos que vence en 15 minutos.
  * 2. Cambia la contraseña con ese código (es de un solo uso).
  *

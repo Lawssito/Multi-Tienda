@@ -24,7 +24,8 @@ import kotlinx.coroutines.launch
  * - [pendientes]: cuentas registradas que esperan aprobación.
  * - [aprobados]: cuentas aprobadas, activas o desactivadas (se puede cambiar rol, sucursal,
  *   activar/desactivar o eliminar).
- * Las listas vienen de Room como Flow, así se actualizan solas después de cada cambio.
+ * Las listas vienen de Room como Flow. Al abrir la pantalla (y con el botón actualizar) se traen
+ * las cuentas del backend y se guardan en Room, así las listas se actualizan solas.
  */
 class AdminViewModel(app: Application) : AndroidViewModel(app) {
     private val db = AppDatabase.obtener(app)
@@ -51,6 +52,30 @@ class AdminViewModel(app: Application) : AndroidViewModel(app) {
 
     /** id del administrador logueado: no puede eliminarse ni quitarse el acceso a sí mismo. */
     val miId: Int? get() = SesionUsuario.usuario.value?.id
+
+    private val _cargando = MutableStateFlow(false)
+    val cargando: StateFlow<Boolean> = _cargando.asStateFlow()
+
+    init {
+        actualizar()
+    }
+
+    /** Trae del backend las cuentas y las solicitudes de recuperación. */
+    fun actualizar() {
+        if (_cargando.value) return
+        viewModelScope.launch {
+            _cargando.value = true
+            try {
+                repository.sincronizarUsuarios()
+            } catch (e: ErrorUsuario) {
+                _mensaje.value = e.message
+            } catch (e: Exception) {
+                _mensaje.value = MENSAJE_ERROR_GENERICO
+            } finally {
+                _cargando.value = false
+            }
+        }
+    }
 
     fun limpiarMensaje() {
         _mensaje.value = null

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.bexai.multitienda.data.local.AppDatabase
 import com.bexai.multitienda.data.local.DemoDataSeeder
 import com.bexai.multitienda.data.repository.ErrorUsuario
+import com.bexai.multitienda.data.repository.InventarioRepository
+import com.bexai.multitienda.data.repository.intentar
 import com.bexai.multitienda.data.repository.UsuarioRepository
 import com.bexai.multitienda.data.sesion.SesionSucursal
 import com.bexai.multitienda.data.sesion.SesionUsuario
@@ -20,7 +22,8 @@ import kotlinx.coroutines.launch
 
 /**
  * LoginViewModel: valida el formulario (formato de correo y contraseña de 8+ caracteres) y
- * autentica con UsuarioRepository (usuarios guardados en Room). La pantalla solo muestra [uiState].
+ * autentica con UsuarioRepository (backend con Retrofit; sin conexión usa la copia de Room).
+ * La pantalla solo muestra [uiState].
  *
  * Al autenticar guarda el usuario en SesionUsuario y, si tiene sucursal asignada (encargado),
  * la fija en SesionSucursal antes de entrar, para que su grafo parta en ella.
@@ -59,11 +62,18 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
         _uiState.update { it.copy(cargando = true, errorGeneral = null) }
         viewModelScope.launch {
             try {
-                // Primera ejecución: crea sucursales, productos y cuentas demo si no existen
-                DemoDataSeeder.sembrar(db)
+                // Cuentas demo locales: permiten entrar aunque el backend no responda
                 repository.sembrarCuentasDemo()
 
                 val usuario = repository.autenticar(estado.email, estado.password)
+                if (SesionUsuario.token != null) {
+                    // Con sesión en el backend: se trae el inventario a Room antes de entrar.
+                    // Si algo falla, cada pantalla vuelve a intentarlo al abrirse.
+                    intentar { InventarioRepository(db).sincronizar() }
+                } else {
+                    // Modo sin conexión: datos de prueba locales (solo se crean si no existen)
+                    DemoDataSeeder.sembrar(db)
+                }
                 entrar(usuario)
             } catch (e: ErrorUsuario) {
                 _uiState.update { it.copy(cargando = false, errorGeneral = e.message) }

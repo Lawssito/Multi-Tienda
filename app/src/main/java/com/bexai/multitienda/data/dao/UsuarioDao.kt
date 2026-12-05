@@ -3,12 +3,13 @@ package com.bexai.multitienda.data.dao
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.bexai.multitienda.model.Usuario
 import kotlinx.coroutines.flow.Flow
 
-/** Acceso a la tabla usuario: login, registro, perfil y administración de cuentas. */
+/** Tabla usuario en Room: copia local (caché) de las cuentas del backend y cuentas demo sin conexión. */
 @Dao
 interface UsuarioDao {
     @Query("SELECT * FROM usuario WHERE LOWER(email) = LOWER(:email) LIMIT 1")
@@ -31,6 +32,16 @@ interface UsuarioDao {
 
     @Query("SELECT COUNT(*) FROM usuario")
     suspend fun contar(): Int
+
+    @Query("SELECT * FROM usuario")
+    suspend fun todos(): List<Usuario>
+
+    @Query("DELETE FROM usuario")
+    suspend fun borrarTodos()
+
+    /** Guarda la copia local de un usuario del backend: si ya existe (mismo id o correo) lo reemplaza. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardar(usuario: Usuario)
 
     @Insert
     suspend fun insertar(usuario: Usuario): Long
