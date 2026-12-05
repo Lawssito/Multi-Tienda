@@ -5,6 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bexai.multitienda.data.local.AppDatabase
 import com.bexai.multitienda.data.local.DemoDataSeeder
+import com.bexai.multitienda.data.repository.InventarioRepository
+import com.bexai.multitienda.data.repository.RecepcionRepository
+import com.bexai.multitienda.data.repository.intentar
 import com.bexai.multitienda.data.sesion.HistorialFiltro
 import com.bexai.multitienda.model.IncidenciaCaja
 import com.bexai.multitienda.model.Movimiento
@@ -67,7 +70,12 @@ class GerenciaHistorialViewModel(app: Application) : AndroidViewModel(app) {
     private val _filtros = MutableStateFlow(FiltrosHistorial())
 
     init {
-        viewModelScope.launch(errores) { DemoDataSeeder.sembrar(db) }
+        viewModelScope.launch(errores) {
+            // Sin conexión: datos de prueba. Con sesión: inventario al día desde el backend
+            DemoDataSeeder.sembrar(db)
+            intentar { InventarioRepository(db).sincronizar() }
+            intentar { RecepcionRepository(db).sincronizarIncidencias() }
+        }
     }
 
     /**

@@ -3,13 +3,13 @@ package com.bexai.multitienda.viewmodel.gerencia
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.withTransaction
 import com.bexai.multitienda.data.local.AppDatabase
 import com.bexai.multitienda.data.local.DemoDataSeeder
-import com.bexai.multitienda.model.AlertaRevisada
-import com.bexai.multitienda.model.Despacho
-import com.bexai.multitienda.model.DespachoDetalle
-import com.bexai.multitienda.model.EstadoReposicion
+import com.bexai.multitienda.data.repository.ConteoRepository
+import com.bexai.multitienda.data.repository.RecepcionRepository
+import com.bexai.multitienda.data.repository.ReposicionRepository
+import com.bexai.multitienda.data.repository.InventarioRepository
+import com.bexai.multitienda.data.repository.intentar
 import com.bexai.multitienda.model.IncidenciaCaja
 import com.bexai.multitienda.model.Movimiento
 import com.bexai.multitienda.model.Producto
@@ -26,8 +26,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.Date
-import java.util.Locale
 
 // =====================================================================
 // Modelos de estado de las pantallas de Gerencia (alertas, formulario de tienda, panel y stock).
@@ -134,9 +132,24 @@ class GerenciaViewModel(app: Application) : AndroidViewModel(app) {
 
     private val db = AppDatabase.obtener(app)
     private val errores = manejadorErrores("GerenciaViewModel")
+    private val inventario = InventarioRepository(db)
+    private val recepciones = RecepcionRepository(db)
+    private val reposiciones = ReposicionRepository(db)
 
     init {
-        viewModelScope.launch(errores) { DemoDataSeeder.sembrar(db) }
+        viewModelScope.launch(errores) {
+            // Sin conexión: datos de prueba. Con sesión: inventario completo desde el backend
+            DemoDataSeeder.sembrar(db)
+            intentar { inventario.sincronizar() }
+            // Conteos con diferencias, para las alertas de descalce
+            intentar { ConteoRepository(db).sincronizarDescalces() }
+            // Cajas por recibir (alertas de mínimo) y cajas con problemas ya revisadas
+            intentar { recepciones.sincronizarDespachos(null) }
+            intentar { recepciones.sincronizarIncidencias() }
+            // Reposiciones de todas las sucursales y alertas ya revisadas
+            intentar { reposiciones.sincronizar(null) }
+            intentar { reposiciones.sincronizarAlertas() }
+        }
     }
 
     // ---------- Datos base observados desde Room ----------
@@ -209,33 +222,21 @@ class GerenciaViewModel(app: Application) : AndroidViewModel(app) {
     /** Resuelve una alerta (mínimo, descalce o caja) dejando una nota opcional. */
     fun marcarAlertaRevisada(alerta: AlertaItem, nota: String = "") {
         viewModelScope.launch(errores) {
-            db.alertaRevisadaDao().insertar(AlertaRevisada(alerta.clave, System.currentTimeMillis(), nota.trim()))
+            reposiciones.marcarAlerta(alerta.clave, nota)
         }
     }
 
-    /** Crea un despacho (caja a recibir) con un producto para una sucursal y devuelve su código. */
+    /** Crea en el backend un despacho (caja a recibir) con un producto y devuelve su código DSP-NNNN. */
     private suspend fun nuevoDespacho(productoId: Int, sucursalId: Int, cantidad: Int, proveedor: String): String =
-        db.withTransaction {
-            val ultimo = db.despachoDao().ultimoCodigo()
-            val numero = (ultimo?.substringAfter("-")?.toIntOrNull() ?: 0) + 1
-            val codigo = String.format(Locale.US, "DSP-%04d", numero)
-            val id = db.despachoDao().insertar(
-                Despacho(codigo = codigo, proveedor = proveedor.trim().ifBlank { "Proveedor" }, guia = "", sucursalId = sucursalId)
-            ).toInt()
-            db.despachoDao().insertarDetalle(DespachoDetalle(despachoId = id, productoId = productoId, esperado = cantidad))
-            codigo
-        }
+        recepciones.crearDespacho(productoId, sucursalId, cantidad, proveedor)
 
     /** Aprueba una reposición: genera el despacho que el operador recibirá en esa sucursal. */
     fun aprobarReposicion(alerta: AlertaItem, cantidad: Int, proveedor: String, onListo: (String) -> Unit) {
         val id = alerta.clave.removePrefix("REP:").toIntOrNull() ?: return
         if (cantidad < 1) return
         viewModelScope.launch(errores) {
-            val codigo = db.withTransaction {
-                val c = nuevoDespacho(alerta.productoId, alerta.sucursalId, cantidad, proveedor)
-                db.reposicionDao().resolver(id, EstadoReposicion.APROBADA, null, c)
-                c
-            }
+            // El backend aprueba y crea el despacho en una sola transacción
+            val codigo = reposiciones.aprobar(id, cantidad, proveedor)
             onListo(codigo)
         }
     }
@@ -244,18 +245,15 @@ class GerenciaViewModel(app: Application) : AndroidViewModel(app) {
     fun rechazarReposicion(alerta: AlertaItem, motivo: String) {
         val id = alerta.clave.removePrefix("REP:").toIntOrNull() ?: return
         if (motivo.isBlank()) return
-        viewModelScope.launch(errores) { db.reposicionDao().resolver(id, EstadoReposicion.RECHAZADA, motivo.trim(), null) }
+        viewModelScope.launch(errores) { reposiciones.rechazar(id, motivo) }
     }
 
     /** Crea un despacho desde una alerta de mínimo y la deja resuelta con el código en la nota. */
     fun crearDespachoDesdeAlerta(alerta: AlertaItem, cantidad: Int, proveedor: String, onListo: (String) -> Unit) {
         if (cantidad < 1) return
         viewModelScope.launch(errores) {
-            val codigo = db.withTransaction {
-                val c = nuevoDespacho(alerta.productoId, alerta.sucursalId, cantidad, proveedor)
-                db.alertaRevisadaDao().insertar(AlertaRevisada(alerta.clave, System.currentTimeMillis(), "Despacho $c · $cantidad uds"))
-                c
-            }
+            val codigo = nuevoDespacho(alerta.productoId, alerta.sucursalId, cantidad, proveedor)
+            reposiciones.marcarAlerta(alerta.clave, "Despacho $codigo · $cantidad uds")
             onListo(codigo)
         }
     }
@@ -354,7 +352,7 @@ class GerenciaViewModel(app: Application) : AndroidViewModel(app) {
     fun actualizarMinimo(productoId: Int, minimo: Int, onListo: () -> Unit) {
         if (minimo < 0) return
         viewModelScope.launch(errores) {
-            db.productoDao().actualizarMinimo(productoId, minimo)
+            inventario.actualizarMinimo(productoId, minimo)   // PUT /api/productos/{id}
             onListo()
         }
     }
@@ -363,7 +361,7 @@ class GerenciaViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cambiarEstadoTienda(id: Int, nuevaActiva: Boolean) {
         viewModelScope.launch(errores) {
-            db.sucursalDao().actualizarActiva(id, nuevaActiva)
+            inventario.cambiarEstadoSucursal(id, nuevaActiva)   // PATCH /api/sucursales/{id}/estado
         }
     }
 
@@ -402,9 +400,7 @@ class GerenciaViewModel(app: Application) : AndroidViewModel(app) {
         if (nombreError != null || direccionError != null) return
 
         viewModelScope.launch(errores) {
-            db.sucursalDao().insertar(
-                Sucursal(nombre = nombre, direccion = direccion, activa = true, fechaCreacion = Date())
-            )
+            inventario.crearSucursal(nombre, direccion)   // POST /api/sucursales
             _formTienda.value = FormularioTienda()
             onExito()
         }
