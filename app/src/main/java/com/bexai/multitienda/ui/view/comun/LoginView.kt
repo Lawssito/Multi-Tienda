@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -41,18 +43,21 @@ import com.bexai.multitienda.ui.theme.Superficie
 import com.bexai.multitienda.viewmodel.comun.LoginViewModel
 
 /**
- * Pantalla de inicio de sesión (común a los tres roles). La validación vive en LoginViewModel;
+ * Pantalla de inicio de sesión (común a todos los roles). La validación vive en LoginViewModel;
  * al autenticar llama a [onLoginExitoso] con el rol para entrar a su grafo.
+ * Desde aquí también se llega a "Crear cuenta" y a "¿Olvidaste tu contraseña?".
  */
 @Composable
 fun LoginView(
     onLoginExitoso:(Rol)-> Unit,
+    onIrRegistro: () -> Unit = {},
+    onIrRecuperar: () -> Unit = {},
     viewModel: LoginViewModel = viewModel()
 ) {
     val estado by viewModel.uiState.collectAsState()
 
-    LaunchedEffect(estado.usuarioAutenticado){
-        estado.usuarioAutenticado?.let { onLoginExitoso(it.rol)}
+    LaunchedEffect(estado.rolAutenticado){
+        estado.rolAutenticado?.let { onLoginExitoso(it) }
     }
 
     val colorCampo = OutlinedTextFieldDefaults.colors(
@@ -139,11 +144,30 @@ fun LoginView(
 
             estado.errorGeneral?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
+            TextButton(onClick = onIrRecuperar, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("¿Olvidaste tu contraseña?", color = Azul)
+            }
+
             Button(
                 onClick = viewModel::onLoginClick,
+                enabled = !estado.cargando,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier.fillMaxWidth().height(58.dp)) {
-                Text("Iniciar sesión", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (estado.cargando) "Ingresando..." else "Iniciar sesión",
+                    fontSize = 17.sp, fontWeight = FontWeight.Bold
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("¿No tienes cuenta?")
+                TextButton(onClick = onIrRegistro) {
+                    Text("Crear cuenta", color = Azul, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
