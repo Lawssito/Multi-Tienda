@@ -2,7 +2,9 @@ package com.bexai.multitienda.data.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import com.bexai.multitienda.model.Despacho
 import com.bexai.multitienda.model.DespachoDetalle
@@ -55,4 +57,33 @@ interface DespachoDao {
 
     @Query("SELECT COUNT(*) FROM Despacho")
     suspend fun contar(): Int
+
+    // ---------- Copia local de los despachos del backend ----------
+
+    /** Inserta o actualiza sin borrar la fila (un REPLACE borraría en cascada sus recepciones). */
+    @Upsert
+    suspend fun guardar(despacho: Despacho)
+
+    // Un despacho viejo con el mismo código (por ejemplo de los datos de prueba) se quita
+    @Query("DELETE FROM Despacho WHERE UPPER(codigo) = UPPER(:codigo) AND id != :id")
+    suspend fun borrarMismoCodigo(codigo: String, id: Int)
+
+    @Query("DELETE FROM DespachoDetalle WHERE despachoId = :despachoId")
+    suspend fun borrarDetalles(despachoId: Int)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarDetalles(detalles: List<DespachoDetalle>)
+
+    /**
+     * Quita los despachos que el backend ya no tiene pendientes y que aquí no tienen una
+     * recepción enviada (alguien más los recibió). sucursalId = null: de todas las sucursales.
+     */
+    @Query("""
+        DELETE FROM Despacho
+        WHERE id NOT IN (:vigentes) AND (:sucursalId IS NULL OR sucursalId = :sucursalId)
+          AND NOT EXISTS (
+            SELECT 1 FROM Recepcion r WHERE r.despachoId = Despacho.id AND r.estado IN ('ENVIADA', 'REVISADA')
+          )
+    """)
+    suspend fun borrarRecibidosExcepto(vigentes: List<Int>, sucursalId: Int?)
 }

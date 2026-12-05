@@ -2,6 +2,7 @@ package com.bexai.multitienda.data.dao
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.bexai.multitienda.model.Reposicion
 import kotlinx.coroutines.flow.Flow
@@ -25,4 +26,19 @@ interface ReposicionDao {
 
     @Query("DELETE FROM Reposicion WHERE id = :id AND estado != 'PENDIENTE'")
     suspend fun eliminarResuelta(id: Int)
+
+    // ---------- Copia local de las reposiciones del backend ----------
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardar(reposicion: Reposicion)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarTodas(reposiciones: List<Reposicion>)
+
+    @Query("DELETE FROM Reposicion WHERE id = :id")
+    suspend fun eliminar(id: Int)
+
+    // Quita las que el backend ya no tiene (sucursalId = null: de todas las sucursales)
+    @Query("DELETE FROM Reposicion WHERE (:sucursalId IS NULL OR sucursalId = :sucursalId) AND id NOT IN (:vigentes)")
+    suspend fun borrarExcepto(sucursalId: Int?, vigentes: List<Int>)
 }

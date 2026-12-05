@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import com.bexai.multitienda.model.Conteo
 import com.bexai.multitienda.model.ConteoDetalle
 import com.bexai.multitienda.model.DescalceConteo
@@ -108,4 +109,24 @@ interface ConteoDao {
 
     @Query("UPDATE Conteo SET estado = :estado, fechaEnvio = :fechaEnvio WHERE id = :id")
     suspend fun cambiarEstado(id: Int, estado: EstadoConteo, fechaEnvio: Long?)
+
+    // ---------- Copia local de los conteos del backend ----------
+
+    /** Inserta o actualiza el conteo sin borrar la fila (un REPLACE borraría sus líneas). */
+    @Upsert
+    suspend fun guardarConteo(conteo: Conteo)
+
+    @Query("DELETE FROM ConteoDetalle WHERE conteoId = :conteoId")
+    suspend fun borrarDetalles(conteoId: Int)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarDetalles(detalles: List<ConteoDetalle>)
+
+    // Deja un solo conteo EN_CURSO por sucursal: el que devolvió el backend
+    @Query("DELETE FROM Conteo WHERE sucursalId = :sucursalId AND estado = 'EN_CURSO' AND id != :idVigente")
+    suspend fun borrarOtrosEnCurso(sucursalId: Int, idVigente: Int)
+
+    // Conteos ENVIADO que el backend ya no tiene pendientes (los aprobó o rechazó otra persona)
+    @Query("DELETE FROM Conteo WHERE sucursalId = :sucursalId AND estado = 'ENVIADO' AND id NOT IN (:vigentes)")
+    suspend fun borrarEnviadosExcepto(sucursalId: Int, vigentes: List<Int>)
 }

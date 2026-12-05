@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import com.bexai.multitienda.model.Producto
 import kotlinx.coroutines.flow.Flow
 
@@ -25,4 +26,26 @@ interface ProductoDao {
 
     @Query("UPDATE producto SET stockMinimo = :minimo WHERE id = :id")
     suspend fun actualizarMinimo(id: Int, minimo: Int)
+
+    // ---------- Copia local del backend ----------
+
+    @Query("SELECT * FROM producto WHERE id = :id LIMIT 1")
+    suspend fun buscarPorId(id: Int): Producto?
+
+    /** Inserta o actualiza sin borrar la fila (un REPLACE borraría en cascada su stock y movimientos). */
+    @Upsert
+    suspend fun guardarTodos(productos: List<Producto>)
+
+    @Upsert
+    suspend fun guardar(producto: Producto)
+
+    @Query("UPDATE producto SET stock = :stock WHERE id = :id")
+    suspend fun fijarStock(id: Int, stock: Int)
+
+    /** Borra los productos que ya no existen en el backend. */
+    @Query("DELETE FROM producto WHERE id NOT IN (:ids)")
+    suspend fun borrarExcepto(ids: List<Int>)
+
+    @Query("SELECT id FROM producto")
+    suspend fun ids(): List<Int>
 }
