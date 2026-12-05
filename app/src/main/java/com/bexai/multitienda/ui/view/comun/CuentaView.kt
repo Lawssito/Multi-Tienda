@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,10 +27,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bexai.multitienda.data.sesion.SesionUsuario
 
 /**
  * Pantalla "Cuenta" del operador, el encargado y gerencia (mockups CuentaEncargado y CuentaGerencia):
- * avatar con iniciales, rol, sucursal asignada y cerrar sesión.
+ * avatar con iniciales, nombre del usuario logueado, rol, sucursal asignada, editar perfil y cerrar sesión.
+ * Al cerrar sesión se limpia SesionUsuario antes de volver al login.
  */
 @Composable
 fun CuentaView(
@@ -37,8 +41,11 @@ fun CuentaView(
     sucursal: String?,
     onCerrarSesion: () -> Unit,
     modifier: Modifier = Modifier,
-    onCambiarSucursal: (() -> Unit)? = null
+    onCambiarSucursal: (() -> Unit)? = null,
+    onEditarPerfil: (() -> Unit)? = null
 ) {
+    val usuario by SesionUsuario.usuario.collectAsState()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -64,8 +71,8 @@ fun CuentaView(
                     Text(iniciales, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8))
                 }
                 Column {
-                    Text(rol, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                    Text("StockMulti", fontSize = 14.sp, color = Color(0xFF5B6474))
+                    Text(usuario?.nombre ?: rol, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                    Text(if (usuario != null) "$rol · ${usuario?.email}" else "StockMulti", fontSize = 14.sp, color = Color(0xFF5B6474))
                 }
             }
             if (sucursal != null) {
@@ -73,6 +80,20 @@ fun CuentaView(
                     Text("Sucursal asignada", fontSize = 15.sp, color = Color(0xFF5B6474))
                     Text(sucursal, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
                 }
+            }
+        }
+
+        if (onEditarPerfil != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .background(Color.White, RoundedCornerShape(28.dp))
+                    .border(BorderStroke(1.dp, Color(0xFFE2E8F0)), RoundedCornerShape(28.dp))
+                    .clickable(onClick = onEditarPerfil),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("Editar perfil", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1D4ED8), textAlign = TextAlign.Center)
             }
         }
 
@@ -96,7 +117,10 @@ fun CuentaView(
                 .height(56.dp)
                 .background(Color(0xFFFEE2E2), RoundedCornerShape(28.dp))
                 .border(BorderStroke(1.dp, Color(0xFFFCA5A5)), RoundedCornerShape(28.dp))
-                .clickable(onClick = onCerrarSesion),
+                .clickable {
+                    SesionUsuario.cerrar()
+                    onCerrarSesion()
+                },
             contentAlignment = Alignment.Center
         ) {
             Text("Cerrar sesión", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB91C1C), textAlign = TextAlign.Center)
