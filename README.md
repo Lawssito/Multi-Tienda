@@ -249,7 +249,7 @@ when {
 | **Recuperar VM** | `RecuperarViewModelTest.kt` | 3/3 | VM de recuperación con mockk (2 pasos: pedir código + restablecer) |
 | **Usuario Repository** | `UsuarioRepositoryTest.kt` | 3/3 | Login/registro con mockk + Retrofit + Room (backend + DB local) |
 | **Test original** | `ExampleUnitTest.kt` | 1/1 | `addition_isCorrect` (4 = 2 + 2) |
-| **Total** | | **32/32** | **100% de tests passing** |
+| **Total** | | **21/21** | **100% de tests passing** |
 
 ### Tests de Login - Detalle
 
