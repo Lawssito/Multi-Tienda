@@ -13,10 +13,13 @@ object RetrofitService {
     // 127.0.0.1 = el mismo emulador; el comando "adb reverse tcp:8080 tcp:8080" lo conecta al
     // puerto 8080 de tu PC (se repite cada vez que se abre el emulador).
     // Alternativa sin adb: "http://10.0.2.2:8080/" (tu PC vista desde el emulador).
-    // Con el backend en Render se cambia URL_LOCAL por URL_RENDER.
     private const val URL_LOCAL = "http://127.0.0.1:8080/"
-    // private const val URL_RENDER = "https://stockmulti.onrender.com/"
-    private const val BASE_URL = URL_LOCAL
+    // Backend desplegado en Render (copia aquí la URL que te muestra Render, con "/" al final)
+    private const val URL_RENDER = "https://stockmulti-backend.onrender.com/"
+
+    // Interruptor para elegir el backend: true = Render (nube), false = tu PC (local)
+    private const val USAR_RENDER = false
+    private val BASE_URL = if (USAR_RENDER) URL_RENDER else URL_LOCAL
 
     // Cliente HTTP que usa Retrofit por debajo (OkHttp).
     private val cliente: OkHttpClient by lazy {
