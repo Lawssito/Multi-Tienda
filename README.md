@@ -245,7 +245,6 @@ when {
 | Componente | Archivo | Tests | Descripción |
 |---|---|---|---|
 | **Validaciones** | `ValidacionesTest.kt` | 5/5 | Validaciones puras (`soloDigitos`, `cantidadValida`, `codigoManualValido`) |
-| **Login** | - | 11/11 | Validaciones de formato, credenciales, login correcto/incorrecto, limpieza de errores |
 | **Alertas** | `AlertasGerenciaTest.kt` | 9/9 | Lógica pura `cantidadSugerida` y `construirAlertasBase` |
 | **Recuperar VM** | `RecuperarViewModelTest.kt` | 3/3 | VM de recuperación con mockk (2 pasos: pedir código + restablecer) |
 | **Usuario Repository** | `UsuarioRepositoryTest.kt` | 3/3 | Login/registro con mockk + Retrofit + Room (backend + DB local) |
