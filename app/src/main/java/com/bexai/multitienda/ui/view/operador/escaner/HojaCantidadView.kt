@@ -60,7 +60,9 @@ import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.bexai.multitienda.viewmodel.formularios.CantidadFormViewModel
+import com.bexai.multitienda.data.repository.InfoExterna
 import com.bexai.multitienda.viewmodel.operador.HojaCantidad
+import com.bexai.multitienda.viewmodel.operador.InfoProductoViewModel
 
 private const val MAXIMO_MOTIVO = CantidadFormViewModel.MAXIMO_MOTIVO
 private const val OTRO = CantidadFormViewModel.OTRO
@@ -82,6 +84,10 @@ fun HojaCantidadView(
     val vm: CantidadFormViewModel = viewModel()
     vm.iniciar(remember { Any() }, hoja)
     val form by vm.estado.collectAsState()
+    // Datos públicos del producto desde la API externa Open Food Facts
+    val infoVm: InfoProductoViewModel = viewModel()
+    infoVm.cargar(hoja.productoId)
+    val infoExterna by infoVm.uiState.collectAsState()
     val texto = form.texto
     val opcion = form.opcion
     val motivoOtro = form.motivoOtro
@@ -163,6 +169,9 @@ fun HojaCantidadView(
                     )
                 }
             }
+
+            // Datos del producto desde la API pública Open Food Facts (solo si existe allá)
+            infoExterna.info?.let { TarjetaOpenFood(it) }
 
             // Contador − [cantidad] +
             Row(
@@ -344,5 +353,23 @@ private fun BotonMotivo(
             fontWeight = FontWeight.Bold,
             color = if (seleccionado) Color.White else TextoPrincipal
         )
+    }
+}
+
+/** Datos públicos del producto obtenidos de Open Food Facts (API externa, no de nuestro backend). */
+@Composable
+private fun TarjetaOpenFood(info: InfoExterna) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(AzulSuave, RoundedCornerShape(16.dp))
+            .padding(14.dp)
+    ) {
+        Text("Open Food Facts", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = AzulOscuro)
+        Text(info.nombre, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = TextoPrincipal)
+        val detalle = listOf(info.marca, info.cantidad, if (info.nutriscore.isNotEmpty()) "Nutri-Score ${info.nutriscore}" else "")
+            .filter { it.isNotEmpty() }
+            .joinToString(" · ")
+        if (detalle.isNotEmpty()) Text(detalle, fontSize = 13.sp, color = TextoSecundario)
     }
 }
