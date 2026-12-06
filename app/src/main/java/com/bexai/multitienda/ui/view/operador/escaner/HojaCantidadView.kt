@@ -36,10 +36,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,7 +49,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.model.TipoMovimiento
 import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.AzulOscuro
@@ -60,13 +58,13 @@ import com.bexai.multitienda.ui.theme.PeligroSuave
 import com.bexai.multitienda.ui.theme.SuperficieVariante
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bexai.multitienda.viewmodel.formularios.CantidadFormViewModel
 import com.bexai.multitienda.viewmodel.operador.HojaCantidad
 
-private const val MAXIMO_MOTIVO = 120
-private const val OTRO = "Otro"
-
-/** Motivos de ajuste de un toque. "Otro" pide escribir el motivo. */
-private val MOTIVOS_AJUSTE = listOf("Merma", "Dañado", "Contado mal", OTRO)
+private const val MAXIMO_MOTIVO = CantidadFormViewModel.MAXIMO_MOTIVO
+private const val OTRO = CantidadFormViewModel.OTRO
+private val MOTIVOS_AJUSTE = CantidadFormViewModel.MOTIVOS_AJUSTE
 
 /**
  * Hoja inferior para escribir una cantidad.
@@ -81,30 +79,22 @@ fun HojaCantidadView(
     onDescartar: () -> Unit,
     onGuardar: (cantidad: Int, motivo: String) -> Unit
 ) {
-    var texto by remember(hoja) { mutableStateOf(hoja.cantidadInicial.toString()) }
-    // Si el motivo guardado es uno de los botones, se marca; si no, era "Otro" con texto
-    var opcion by remember(hoja) {
-        mutableStateOf(
-            when {
-                hoja.motivoInicial.isBlank() -> null
-                hoja.motivoInicial in MOTIVOS_AJUSTE -> hoja.motivoInicial
-                else -> OTRO
-            }
-        )
-    }
-    var motivoOtro by remember(hoja) {
-        mutableStateOf(if (hoja.motivoInicial in MOTIVOS_AJUSTE) "" else hoja.motivoInicial)
-    }
-    val motivo = if (opcion == OTRO) motivoOtro.trim() else opcion.orEmpty()
+    val vm: CantidadFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, hoja)
+    val form by vm.estado.collectAsState()
+    val texto = form.texto
+    val opcion = form.opcion
+    val motivoOtro = form.motivoOtro
+    val motivo = form.motivo
 
-    val cantidad = Validaciones.aCantidad(texto)
+    val cantidad = form.cantidad
     val signo = if (hoja.tipo == TipoMovimiento.ENTRADA) 1 else -1
     val esSalida = !hoja.esAjuste && hoja.tipo == TipoMovimiento.SALIDA
     val usaDiferencia = hoja.esConteo || hoja.esRecepcion   // se compara con lo del sistema / lo esperado
-    val minimo = if (hoja.esAjuste || usaDiferencia) 0 else 1
-    val maximo = if (esSalida) hoja.stockBase else 9999
-    val cantidadValida = Validaciones.cantidadEnRango(texto, minimo, maximo)
-    val motivoValido = Validaciones.motivoValido(hoja.esAjuste, motivo)
+    val minimo = form.minimo
+    val maximo = form.maximo
+    val cantidadValida = form.cantidadValida
+    val motivoValido = form.motivoValido
     val resultado = if (hoja.esAjuste) cantidad else hoja.stockBase + signo * cantidad
     val diferencia = cantidad - hoja.stockBase   // solo para Conteo
     val textoDiferencia = when {
@@ -180,12 +170,10 @@ fun HojaCantidadView(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BotonContador(Icons.Default.Remove, "Restar", SuperficieVariante, TextoPrincipal) {
-                    texto = (cantidad - 1).coerceIn(minimo, maximo).toString()
-                }
+                BotonContador(Icons.Default.Remove, "Restar", SuperficieVariante, TextoPrincipal) { vm.restar() }
                 OutlinedTextField(
                     value = texto,
-                    onValueChange = { nuevo -> texto = Validaciones.soloDigitos(nuevo) },
+                    onValueChange = vm::onTextoChange,
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     textStyle = TextStyle(
@@ -197,9 +185,7 @@ fun HojaCantidadView(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(20.dp)
                 )
-                BotonContador(Icons.Default.Add, "Sumar", Azul, Color.White) {
-                    texto = (cantidad + 1).coerceIn(minimo, maximo).toString()
-                }
+                BotonContador(Icons.Default.Add, "Sumar", Azul, Color.White) { vm.sumar() }
             }
 
             // Atajos
@@ -212,7 +198,7 @@ fun HojaCantidadView(
                         modifier = Modifier
                             .weight(1f)
                             .background(SuperficieVariante, RoundedCornerShape(20.dp))
-                            .clickable { texto = atajo.coerceAtMost(maximo).toString() }
+                            .clickable { vm.usarAtajo(atajo) }
                             .padding(vertical = 14.dp),
                         contentAlignment = Alignment.Center
                     ) { Text("$atajo", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextoPrincipal) }
@@ -266,7 +252,7 @@ fun HojaCantidadView(
                             BotonMotivo(
                                 texto = op,
                                 seleccionado = opcion == op,
-                                onClick = { opcion = op },
+                                onClick = { vm.elegirOpcion(op) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -275,7 +261,7 @@ fun HojaCantidadView(
                 if (opcion == OTRO) {
                     OutlinedTextField(
                         value = motivoOtro,
-                        onValueChange = { motivoOtro = Validaciones.limitar(it, MAXIMO_MOTIVO) },
+                        onValueChange = vm::onMotivoOtroChange,
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Escribe el motivo") },
                         singleLine = true,

@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.data.repository.DecisionRecepcion
 import com.bexai.multitienda.data.sesion.HistorialFiltro
 import com.bexai.multitienda.model.TipoMovimiento
@@ -64,6 +63,7 @@ import com.bexai.multitienda.ui.theme.PeligroSuave
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
 import com.bexai.multitienda.util.Fechas
+import com.bexai.multitienda.viewmodel.formularios.RangoFechasFormViewModel
 import com.bexai.multitienda.viewmodel.gerencia.GerenciaHistorialViewModel
 
 internal fun textoDecision(d: String?): String = when (d) {
@@ -365,9 +365,12 @@ private fun DialogoRango(
     onCerrar: () -> Unit,
     onAplicar: (Long, Long) -> Unit
 ) {
-    var desde by remember { mutableStateOf(desdeInicial) }
-    var hasta by remember { mutableStateOf(hastaInicial) }
-    val rango = Validaciones.rangoFechas(desde, hasta)   // la regla vive en util/Validaciones.kt
+    val vm: RangoFechasFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, desdeInicial, hastaInicial)
+    val form by vm.estado.collectAsState()
+    val desde = form.desde
+    val hasta = form.hasta
+    val rango = form.rango   // la regla vive en util/Validaciones.kt
     val d = rango.desde
     val h = rango.hasta
     val error = rango.error
@@ -376,8 +379,8 @@ private fun DialogoRango(
         title = { Text("Rango de fechas") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(desde, { desde = it.take(10) }, label = { Text("Desde (dd/mm/aaaa)") }, singleLine = true)
-                OutlinedTextField(hasta, { hasta = it.take(10) }, label = { Text("Hasta (dd/mm/aaaa)") }, singleLine = true)
+                OutlinedTextField(desde, vm::onDesdeChange, label = { Text("Desde (dd/mm/aaaa)") }, singleLine = true)
+                OutlinedTextField(hasta, vm::onHastaChange, label = { Text("Hasta (dd/mm/aaaa)") }, singleLine = true)
                 if (error != null) Text(error, color = Peligro, fontSize = 13.sp)
             }
         },

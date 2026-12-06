@@ -42,8 +42,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bexai.multitienda.viewmodel.formularios.DespachoFormViewModel
+import com.bexai.multitienda.viewmodel.formularios.TextoFormViewModel
 import androidx.navigation.NavHostController
-import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.data.sesion.HistorialFiltro
 import com.bexai.multitienda.ui.navigation.Ruta
 import com.bexai.multitienda.ui.theme.AzulOscuro
@@ -321,10 +322,13 @@ private fun DialogoDespacho(
     onCerrar: () -> Unit,
     onConfirmar: (cantidad: Int, proveedor: String) -> Unit
 ) {
-    var cantidadTexto by remember { mutableStateOf(Validaciones.cantidadInicial(alerta.cantidad).toString()) }
-    var proveedor by remember { mutableStateOf("") }
-    val cantidad = Validaciones.aCantidad(cantidadTexto)
-    val valida = Validaciones.cantidadValida(cantidadTexto)
+    val vm: DespachoFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, alerta.cantidad)
+    val form by vm.estado.collectAsState()
+    val cantidadTexto = form.cantidadTexto
+    val proveedor = form.proveedor
+    val cantidad = form.cantidad
+    val valida = form.valida
     AlertDialog(
         onDismissRequest = onCerrar,
         title = { Text(titulo) },
@@ -333,7 +337,7 @@ private fun DialogoDespacho(
                 Text("${alerta.titulo} · ${alerta.detalle.substringBefore(" ·")}", fontSize = 14.sp, color = TextoSecundario)
                 OutlinedTextField(
                     value = cantidadTexto,
-                    onValueChange = { cantidadTexto = Validaciones.soloDigitos(it) },
+                    onValueChange = vm::onCantidadChange,
                     label = { Text("Cantidad") },
                     singleLine = true,
                     isError = !valida,
@@ -341,7 +345,7 @@ private fun DialogoDespacho(
                 )
                 OutlinedTextField(
                     value = proveedor,
-                    onValueChange = { proveedor = Validaciones.limitar(it, 60) },
+                    onValueChange = vm::onProveedorChange,
                     label = { Text("Proveedor (opcional)") },
                     singleLine = true
                 )
@@ -364,15 +368,18 @@ private fun DialogoTexto(
     onCerrar: () -> Unit,
     onConfirmar: (String) -> Unit
 ) {
-    var texto by remember { mutableStateOf("") }
-    val valido = Validaciones.textoValido(texto, obligatorio)
+    val vm: TextoFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, obligatorio)
+    val form by vm.estado.collectAsState()
+    val texto = form.texto
+    val valido = form.valido
     AlertDialog(
         onDismissRequest = onCerrar,
         title = { Text(titulo) },
         text = {
             OutlinedTextField(
                 value = texto,
-                onValueChange = { texto = Validaciones.limitar(it, 200) },
+                onValueChange = vm::onTextoChange,
                 label = { Text(etiqueta) },
                 supportingText = { Text("${texto.length}/200") },
                 isError = !valido

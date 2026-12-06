@@ -28,9 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,6 +43,8 @@ import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.SuperficieVariante
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
+import com.bexai.multitienda.viewmodel.formularios.CodigoManualFormViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 private const val MINIMO_DIGITOS = Validaciones.MINIMO_DIGITOS_CODIGO
 private const val MAXIMO_DIGITOS = Validaciones.MAXIMO_DIGITOS_CODIGO
@@ -62,9 +63,12 @@ fun HojaCodigoManualView(
     onBuscar: (String) -> Unit,
     onEditar: () -> Unit
 ) {
-    var texto by remember { mutableStateOf("") }
-    val esCodigoCaja = Validaciones.esCodigoCaja(texto, permiteCaja)
-    val valido = Validaciones.codigoManualValido(texto, permiteCaja)
+    val vm: CodigoManualFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, permiteCaja)
+    val form by vm.estado.collectAsState()
+    val texto = form.texto
+    val esCodigoCaja = form.esCodigoCaja
+    val valido = form.valido
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -106,7 +110,7 @@ fun HojaCodigoManualView(
             OutlinedTextField(
                 value = texto,
                 onValueChange = {
-                    texto = Validaciones.filtrarCodigo(it, permiteCaja)
+                    vm.onTextoChange(it)
                     onEditar()   // al escribir, desaparece el error del producto no encontrado
                 },
                 modifier = Modifier.fillMaxWidth(),

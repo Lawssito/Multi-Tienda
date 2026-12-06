@@ -40,7 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.bexai.multitienda.util.Validaciones
+import com.bexai.multitienda.viewmodel.formularios.AccesoFormViewModel
 import com.bexai.multitienda.model.Rol
 import com.bexai.multitienda.model.Sucursal
 import com.bexai.multitienda.model.Usuario
@@ -241,11 +241,13 @@ private fun DialogoAcceso(
     onCancelar: () -> Unit,
     onGuardar: (Rol, Int?, Boolean) -> Unit
 ) {
-    var rol by remember { mutableStateOf(usuario.rol) }
-    var sucursalId by remember { mutableStateOf(usuario.sucursalId) }
-    // Pendiente: se aprueba activa por defecto. Ya aprobada: parte con su estado actual.
-    var activo by remember { mutableStateOf(if (usuario.aprobado) usuario.activo else true) }
-    val faltaSucursal = Validaciones.faltaSucursal(rol, sucursalId)
+    val vm: AccesoFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, usuario)
+    val form by vm.estado.collectAsState()
+    val rol = form.rol
+    val sucursalId = form.sucursalId
+    val activo = form.activo
+    val faltaSucursal = form.faltaSucursal
 
     AlertDialog(
         onDismissRequest = onCancelar,
@@ -255,18 +257,18 @@ private fun DialogoAcceso(
                 Text(usuario.nombre, fontWeight = FontWeight.Bold)
                 Text("Rol", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                 Rol.entries.forEach { opcion ->
-                    FilaOpcion(nombreRol(opcion), seleccionada = rol == opcion) { rol = opcion }
+                    FilaOpcion(nombreRol(opcion), seleccionada = rol == opcion) { vm.elegirRol(opcion) }
                 }
                 if (rol == Rol.ENCARGADO) {
                     Text("Sucursal del encargado", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                     sucursales.forEach { s ->
-                        FilaOpcion(s.nombre, seleccionada = sucursalId == s.id) { sucursalId = s.id }
+                        FilaOpcion(s.nombre, seleccionada = sucursalId == s.id) { vm.elegirSucursal(s.id) }
                     }
                     if (faltaSucursal) Text("Elige una sucursal", color = Peligro, fontSize = 13.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                     Text("Cuenta activa", modifier = Modifier.weight(1f))
-                    Switch(checked = activo, onCheckedChange = { activo = it })
+                    Switch(checked = activo, onCheckedChange = vm::onActivoChange)
                 }
             }
         },
