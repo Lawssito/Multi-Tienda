@@ -10,7 +10,7 @@ Proyecto de la asignatura **Desarrollo de Aplicaciones Móviles** (Duoc UC), rea
 
 ## 📱 Cómo probar la app (guía para cualquier persona)
 
-No necesitas saber de programación ni usar GitHub. Solo necesitas un teléfono **Android 7.0 o superior** con internet. Te llegará un archivo llamado **`app-release.apk`**: ese archivo es la aplicación.
+No necesitas saber de programación ni usar GitHub. Solo necesitas un teléfono **Android 7.0 o superior** con internet. Te llegará un archivo llamado **`app-release.apk`**: ese archivo es la aplicación. Este archivo tambien se encuentra en la columna derecha de este repositorio donde dice Releases: StockMulti v1.0
 
 ### Paso 1. Instalar la app
 
