@@ -20,13 +20,6 @@ interface ReposicionDao {
     @Query("SELECT * FROM Reposicion WHERE sucursalId = :sucursalId ORDER BY fecha DESC")
     fun porSucursal(sucursalId: Int): Flow<List<Reposicion>>
 
-    // Gerencia aprueba (con el código del despacho) o rechaza (con el motivo)
-    @Query("UPDATE Reposicion SET estado = :estado, revisada = 1, motivoRechazo = :motivo, despachoCodigo = :codigo WHERE id = :id")
-    suspend fun resolver(id: Int, estado: String, motivo: String?, codigo: String?)
-
-    @Query("DELETE FROM Reposicion WHERE id = :id AND estado != 'PENDIENTE'")
-    suspend fun eliminarResuelta(id: Int)
-
     // ---------- Copia local de las reposiciones del backend ----------
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

@@ -74,7 +74,7 @@ class RecuperarViewModel(
         if (e.cargando) return
         val errores = buildMap {
             if (e.codigo.length != 6) put("codigo", "El código tiene 6 dígitos")
-            if (e.nueva.length < 8) put("nueva", "La contraseña debe tener al menos 8 caracteres")
+            if (!Validaciones.passwordValida(e.nueva)) put("nueva", "La contraseña debe tener al menos 8 caracteres")
             if (e.confirmar != e.nueva) put("confirmar", "Las contraseñas no coinciden")
         }
         _uiState.update { it.copy(errores = errores) }

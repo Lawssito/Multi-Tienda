@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.data.repository.DecisionRecepcion
 import com.bexai.multitienda.data.sesion.HistorialFiltro
 import com.bexai.multitienda.model.TipoMovimiento
@@ -366,14 +367,10 @@ private fun DialogoRango(
 ) {
     var desde by remember { mutableStateOf(desdeInicial) }
     var hasta by remember { mutableStateOf(hastaInicial) }
-    val d = Fechas.parsearDia(desde)
-    val h = Fechas.parsearDia(hasta)
-    val error = when {
-        desde.isNotBlank() && d == null -> "Fecha desde inválida (usa dd/mm/aaaa)"
-        hasta.isNotBlank() && h == null -> "Fecha hasta inválida (usa dd/mm/aaaa)"
-        d != null && h != null && d > h -> "La fecha desde no puede ser mayor que la fecha hasta"
-        else -> null
-    }
+    val rango = Validaciones.rangoFechas(desde, hasta)   // la regla vive en util/Validaciones.kt
+    val d = rango.desde
+    val h = rango.hasta
+    val error = rango.error
     AlertDialog(
         onDismissRequest = onCerrar,
         title = { Text("Rango de fechas") },

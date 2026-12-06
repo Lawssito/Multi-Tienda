@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.model.Rol
 import com.bexai.multitienda.model.Sucursal
 import com.bexai.multitienda.model.Usuario
@@ -244,7 +245,7 @@ private fun DialogoAcceso(
     var sucursalId by remember { mutableStateOf(usuario.sucursalId) }
     // Pendiente: se aprueba activa por defecto. Ya aprobada: parte con su estado actual.
     var activo by remember { mutableStateOf(if (usuario.aprobado) usuario.activo else true) }
-    val faltaSucursal = rol == Rol.ENCARGADO && sucursalId == null
+    val faltaSucursal = Validaciones.faltaSucursal(rol, sucursalId)
 
     AlertDialog(
         onDismissRequest = onCancelar,

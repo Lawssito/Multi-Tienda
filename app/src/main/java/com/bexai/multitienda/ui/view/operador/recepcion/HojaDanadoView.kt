@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.model.LineaRecepcion
 import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.FondoPantalla
@@ -68,7 +69,7 @@ fun HojaDanadoView(
     var motivo by remember { mutableStateOf(linea.motivoDanado.orEmpty()) }
     var nota by remember { mutableStateOf(linea.nota.orEmpty()) }
     var intentoGuardar by remember { mutableStateOf(false) }
-    val falta = intentoGuardar && cantidad > 0 && motivo.isBlank()
+    val falta = Validaciones.faltaMotivoDanado(intentoGuardar, cantidad, motivo)
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -154,7 +155,7 @@ fun HojaDanadoView(
             Text("Nota (opcional)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextoPrincipal)
             OutlinedTextField(
                 value = nota,
-                onValueChange = { if (it.length <= MAXIMO_NOTA) nota = it },
+                onValueChange = { nota = Validaciones.limitar(it, MAXIMO_NOTA) },
                 placeholder = { Text("Ej. Tapas dobladas, venían al fondo de la caja") },
                 supportingText = { Text("${nota.length}/$MAXIMO_NOTA") },
                 modifier = Modifier.fillMaxWidth(),
@@ -170,7 +171,7 @@ fun HojaDanadoView(
                     .background(if (cantidad > 0) Color(0xFFDC2626) else TextoPrincipal, RoundedCornerShape(28.dp))
                     .clickable {
                         intentoGuardar = true
-                        if (cantidad == 0 || motivo.isNotBlank()) onGuardar(cantidad, motivo, nota)
+                        if (Validaciones.danadoValido(cantidad, motivo)) onGuardar(cantidad, motivo, nota)
                     },
                 contentAlignment = Alignment.Center
             ) {

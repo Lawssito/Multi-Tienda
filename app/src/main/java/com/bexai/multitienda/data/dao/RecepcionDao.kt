@@ -1,13 +1,10 @@
 package com.bexai.multitienda.data.dao
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import androidx.room.Update
 import androidx.room.Upsert
-import com.bexai.multitienda.model.EstadoRecepcion
 import com.bexai.multitienda.model.IncidenciaCaja
 import com.bexai.multitienda.model.LineaRecepcion
 import com.bexai.multitienda.model.Recepcion
@@ -26,12 +23,6 @@ interface RecepcionDao {
 
     @Insert
     suspend fun insertarDetalle(detalle: RecepcionDetalle): Long
-
-    @Update
-    suspend fun actualizarDetalle(detalle: RecepcionDetalle)
-
-    @Delete
-    suspend fun eliminarDetalle(detalle: RecepcionDetalle)
 
     @Query("SELECT * FROM Recepcion WHERE id = :id")
     suspend fun buscar(id: Int): Recepcion?
@@ -69,12 +60,6 @@ interface RecepcionDao {
         ORDER BY p.nombre
     """)
     suspend fun lineasUnaVez(recepcionId: Int): List<LineaRecepcion>
-
-    @Query("UPDATE Recepcion SET estado = :estado, fechaEnvio = :fechaEnvio WHERE id = :id")
-    suspend fun cambiarEstado(id: Int, estado: EstadoRecepcion, fechaEnvio: Long?)
-
-    @Query("UPDATE RecepcionDetalle SET decision = :decision WHERE id = :detalleId")
-    suspend fun guardarDecision(detalleId: Int, decision: String?)
 
     // Recepciones enviadas esperando la revisión del encargado, la más reciente primero
     @Query("""

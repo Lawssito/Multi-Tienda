@@ -39,14 +39,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.SuperficieVariante
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
 
-private const val MINIMO_DIGITOS = 8
-private const val MAXIMO_DIGITOS = 13
-private const val MAXIMO_CAJA = 16
+private const val MINIMO_DIGITOS = Validaciones.MINIMO_DIGITOS_CODIGO
+private const val MAXIMO_DIGITOS = Validaciones.MAXIMO_DIGITOS_CODIGO
 
 /**
  * Hoja para escribir un código de barras a mano.
@@ -63,8 +63,8 @@ fun HojaCodigoManualView(
     onEditar: () -> Unit
 ) {
     var texto by remember { mutableStateOf("") }
-    val esCodigoCaja = permiteCaja && Regex("[A-Za-z]{2,5}-?[0-9]{2,10}").matches(texto)
-    val valido = texto.length in MINIMO_DIGITOS..MAXIMO_DIGITOS && texto.all { it.isDigit() } || esCodigoCaja
+    val esCodigoCaja = Validaciones.esCodigoCaja(texto, permiteCaja)
+    val valido = Validaciones.codigoManualValido(texto, permiteCaja)
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -106,11 +106,7 @@ fun HojaCodigoManualView(
             OutlinedTextField(
                 value = texto,
                 onValueChange = {
-                    texto = if (permiteCaja) {
-                        it.filter { c -> c.isLetterOrDigit() || c == '-' }.take(MAXIMO_CAJA)
-                    } else {
-                        it.filter { c -> c.isDigit() }.take(MAXIMO_DIGITOS)
-                    }
+                    texto = Validaciones.filtrarCodigo(it, permiteCaja)
                     onEditar()   // al escribir, desaparece el error del producto no encontrado
                 },
                 modifier = Modifier.fillMaxWidth(),

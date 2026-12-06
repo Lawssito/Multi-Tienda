@@ -1,9 +1,9 @@
 package com.bexai.multitienda.viewmodel.comun
 
 import android.app.Application
-import android.util.Patterns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.data.local.AppDatabase
 import com.bexai.multitienda.data.local.DemoDataSeeder
 import com.bexai.multitienda.data.repository.ErrorUsuario
@@ -48,12 +48,12 @@ class LoginViewModel(app: Application) : AndroidViewModel(app) {
 
         val emailInvalido = when {
             estado.email.isBlank() -> "Ingrese correo"
-            !Patterns.EMAIL_ADDRESS.matcher(estado.email.trim()).matches() -> "Correo invalido"
+            !Validaciones.emailValido(estado.email) -> "Correo invalido"
             else -> null
         }
         val passInvalido = when {
             estado.password.isBlank() -> "Ingrese contraseña"
-            estado.password.length < 8 -> "Contraseña debe tener al menos 8 caracteres"
+            !Validaciones.passwordValida(estado.password) -> "Contraseña debe tener al menos 8 caracteres"
             else -> null
         }
         _uiState.update { it.copy(emailError = emailInvalido, passwordError = passInvalido) }

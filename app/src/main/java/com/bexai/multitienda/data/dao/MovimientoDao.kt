@@ -14,12 +14,6 @@ interface MovimientoDao {
     @Insert
     suspend fun insertar(movimiento: Movimiento): Long
 
-    @Query("UPDATE movimiento SET cantidad = :cantidad WHERE id = :id")
-    suspend fun actualizarCantidad(id: Int, cantidad: Int)
-
-    @Query("UPDATE movimiento SET cantidad = :cantidad, motivo = :motivo WHERE id = :id")
-    suspend fun actualizarAjuste(id: Int, cantidad: Int, motivo: String)
-
     // Ajustes manuales del operador (sin los del conteo masivo) desde una fecha, el más reciente primero
     @Query("""
         SELECT * FROM movimiento

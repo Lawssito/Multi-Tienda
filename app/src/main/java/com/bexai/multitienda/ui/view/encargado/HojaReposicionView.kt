@@ -38,10 +38,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.ui.theme.Azul
 
 private const val MAXIMO_NOTA = 200
-private const val MAXIMO_CANTIDAD = 9999
+private const val MAXIMO_CANTIDAD = Validaciones.MAXIMO_CANTIDAD
 
 /**
  * Hoja "Declarar reposición" (mockup 12): el encargado pide a gerencia reponer un producto.
@@ -58,12 +59,12 @@ fun HojaReposicionView(
     onCerrar: () -> Unit,
     onEnviar: (cantidad: Int, urgente: Boolean, nota: String) -> Unit
 ) {
-    val sugerida = (minimo * 2 - stock).coerceIn(1, MAXIMO_CANTIDAD)
+    val sugerida = Validaciones.cantidadSugerida(stock, minimo)
     var texto by remember { mutableStateOf(sugerida.toString()) }
     var urgente by remember { mutableStateOf(false) }
     var nota by remember { mutableStateOf("") }
-    val cantidad = texto.toIntOrNull() ?: 0
-    val valida = cantidad in 1..MAXIMO_CANTIDAD
+    val cantidad = Validaciones.aCantidad(texto)
+    val valida = Validaciones.cantidadValida(texto)
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -121,7 +122,7 @@ fun HojaReposicionView(
                 }
                 OutlinedTextField(
                     value = texto,
-                    onValueChange = { nuevo -> texto = nuevo.filter { it.isDigit() }.take(4) },
+                    onValueChange = { nuevo -> texto = Validaciones.soloDigitos(nuevo) },
                     singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
@@ -148,7 +149,7 @@ fun HojaReposicionView(
             Text("Nota (opcional)", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
             OutlinedTextField(
                 value = nota,
-                onValueChange = { if (it.length <= MAXIMO_NOTA) nota = it },
+                onValueChange = { nota = Validaciones.limitar(it, MAXIMO_NOTA) },
                 placeholder = { Text("Ej. Faltan 3 unidades tras el conteo de hoy") },
                 supportingText = { Text("${nota.length}/$MAXIMO_NOTA") },
                 minLines = 2,

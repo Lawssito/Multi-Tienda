@@ -50,11 +50,11 @@ class RegistroViewModel(
         val e = _uiState.value
         if (e.cargando) return
         val errores = buildMap {
-            if (e.nombre.trim().length < 3) put("nombre", "El nombre debe tener al menos 3 caracteres")
+            if (!Validaciones.nombreValido(e.nombre)) put("nombre", "El nombre debe tener al menos 3 caracteres")
             if (!Validaciones.emailValido(e.email)) put("email", "Correo inválido")
-            if (e.telefono.isNotBlank() && !Regex("^\\+?[0-9 ]{8,15}$").matches(e.telefono.trim()))
+            if (!Validaciones.telefonoValido(e.telefono))
                 put("telefono", "Teléfono inválido (8 a 15 dígitos)")
-            if (e.password.length < 8) put("password", "La contraseña debe tener al menos 8 caracteres")
+            if (!Validaciones.passwordValida(e.password)) put("password", "La contraseña debe tener al menos 8 caracteres")
             if (e.confirmar != e.password) put("confirmar", "Las contraseñas no coinciden")
         }
         _uiState.update { it.copy(errores = errores) }

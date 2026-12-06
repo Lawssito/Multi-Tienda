@@ -8,12 +8,11 @@ import androidx.room.Upsert
 import com.bexai.multitienda.model.Conteo
 import com.bexai.multitienda.model.ConteoDetalle
 import com.bexai.multitienda.model.DescalceConteo
-import com.bexai.multitienda.model.EstadoConteo
 import com.bexai.multitienda.model.LineaConteo
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Acceso a Conteo y ConteoDetalle: crear un conteo, congelar el stock al iniciarlo, guardar lo
+ * Acceso a Conteo y ConteoDetalle: crear un conteo, guardar lo
  * contado por producto y consultar los conteos enviados y sus diferencias.
  */
 @Dao
@@ -34,30 +33,6 @@ interface ConteoDao {
     // Si ya existe la línea (mismo conteo y producto) la reemplaza
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun guardarDetalle(detalle: ConteoDetalle)
-
-    // Congela el stock de todos los productos al iniciar el conteo (contado queda en null)
-    @Query("""
-        INSERT INTO ConteoDetalle (conteoId, productoId, contado, sistema, actualizado)
-        SELECT :conteoId, p.id, NULL, COALESCE(s.cantidad, 0), 0
-        FROM producto p
-        LEFT JOIN StockSucursal s ON s.productoId = p.id AND s.sucursalId = :sucursalId
-    """)
-    suspend fun congelarStock(conteoId: Int, sucursalId: Int)
-
-    // Descartar: la línea vuelve a "sin contar", pero conserva su stock congelado
-    @Query("""
-        UPDATE ConteoDetalle SET contado = NULL, actualizado = 0
-        WHERE conteoId = :conteoId AND productoId = :productoId
-    """)
-    suspend fun descontar(conteoId: Int, productoId: Int)
-
-    // Recontar: la línea conserva su valor, pero el próximo escaneo vuelve a empezar desde 1
-    // (-1 = ConteoDetalle.RECONTAR)
-    @Query("""
-        UPDATE ConteoDetalle SET actualizado = -1
-        WHERE conteoId = :conteoId AND productoId = :productoId
-    """)
-    suspend fun marcarRecontar(conteoId: Int, productoId: Int)
 
     @Query("""
         SELECT d.productoId AS productoId, p.nombre AS nombre, p.codigoBarras AS codigoBarras,
@@ -96,19 +71,6 @@ interface ConteoDao {
     // Conteos esperando revisión del encargado, el más reciente primero
     @Query("SELECT * FROM Conteo WHERE sucursalId = :sucursalId AND estado = 'ENVIADO' ORDER BY fechaEnvio DESC")
     fun enviados(sucursalId: Int): Flow<List<Conteo>>
-
-    // Igual que lineas(), pero una sola lectura (para aprobar dentro de una transacción)
-    @Query("""
-        SELECT d.productoId AS productoId, p.nombre AS nombre, p.codigoBarras AS codigoBarras,
-               COALESCE(d.contado, 0) AS contado, d.sistema AS sistema
-        FROM ConteoDetalle d
-        INNER JOIN producto p ON p.id = d.productoId
-        WHERE d.conteoId = :conteoId AND d.contado IS NOT NULL
-    """)
-    suspend fun lineasContadas(conteoId: Int): List<LineaConteo>
-
-    @Query("UPDATE Conteo SET estado = :estado, fechaEnvio = :fechaEnvio WHERE id = :id")
-    suspend fun cambiarEstado(id: Int, estado: EstadoConteo, fechaEnvio: Long?)
 
     // ---------- Copia local de los conteos del backend ----------
 

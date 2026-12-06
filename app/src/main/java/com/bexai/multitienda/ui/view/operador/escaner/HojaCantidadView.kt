@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.model.TipoMovimiento
 import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.AzulOscuro
@@ -96,14 +97,14 @@ fun HojaCantidadView(
     }
     val motivo = if (opcion == OTRO) motivoOtro.trim() else opcion.orEmpty()
 
-    val cantidad = texto.toIntOrNull() ?: 0
+    val cantidad = Validaciones.aCantidad(texto)
     val signo = if (hoja.tipo == TipoMovimiento.ENTRADA) 1 else -1
     val esSalida = !hoja.esAjuste && hoja.tipo == TipoMovimiento.SALIDA
     val usaDiferencia = hoja.esConteo || hoja.esRecepcion   // se compara con lo del sistema / lo esperado
     val minimo = if (hoja.esAjuste || usaDiferencia) 0 else 1
     val maximo = if (esSalida) hoja.stockBase else 9999
-    val cantidadValida = texto.isNotEmpty() && cantidad in minimo..maximo
-    val motivoValido = !hoja.esAjuste || motivo.isNotEmpty()
+    val cantidadValida = Validaciones.cantidadEnRango(texto, minimo, maximo)
+    val motivoValido = Validaciones.motivoValido(hoja.esAjuste, motivo)
     val resultado = if (hoja.esAjuste) cantidad else hoja.stockBase + signo * cantidad
     val diferencia = cantidad - hoja.stockBase   // solo para Conteo
     val textoDiferencia = when {
@@ -184,7 +185,7 @@ fun HojaCantidadView(
                 }
                 OutlinedTextField(
                     value = texto,
-                    onValueChange = { nuevo -> texto = nuevo.filter { it.isDigit() }.take(4) },
+                    onValueChange = { nuevo -> texto = Validaciones.soloDigitos(nuevo) },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     textStyle = TextStyle(
@@ -274,7 +275,7 @@ fun HojaCantidadView(
                 if (opcion == OTRO) {
                     OutlinedTextField(
                         value = motivoOtro,
-                        onValueChange = { motivoOtro = it.take(MAXIMO_MOTIVO) },
+                        onValueChange = { motivoOtro = Validaciones.limitar(it, MAXIMO_MOTIVO) },
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = { Text("Escribe el motivo") },
                         singleLine = true,

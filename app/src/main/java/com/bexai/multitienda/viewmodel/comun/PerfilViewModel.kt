@@ -3,6 +3,7 @@ package com.bexai.multitienda.viewmodel.comun
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.data.local.AppDatabase
 import com.bexai.multitienda.data.repository.ErrorUsuario
 import com.bexai.multitienda.data.repository.UsuarioRepository
@@ -52,8 +53,8 @@ class PerfilViewModel(app: Application) : AndroidViewModel(app) {
         val e = _uiState.value
         val id = SesionUsuario.usuario.value?.id ?: return
         val errores = buildMap {
-            if (e.nombre.trim().length < 3) put("nombre", "El nombre debe tener al menos 3 caracteres")
-            if (e.telefono.isNotBlank() && !Regex("^\\+?[0-9 ]{8,15}$").matches(e.telefono.trim()))
+            if (!Validaciones.nombreValido(e.nombre)) put("nombre", "El nombre debe tener al menos 3 caracteres")
+            if (!Validaciones.telefonoValido(e.telefono))
                 put("telefono", "Teléfono inválido (8 a 15 dígitos)")
         }
         _uiState.update { it.copy(errores = it.errores + errores) }
@@ -77,7 +78,7 @@ class PerfilViewModel(app: Application) : AndroidViewModel(app) {
         val id = SesionUsuario.usuario.value?.id ?: return
         val errores = buildMap {
             if (e.actual.isBlank()) put("actual", "Escribe tu contraseña actual")
-            if (e.nueva.length < 8) put("nueva", "La contraseña debe tener al menos 8 caracteres")
+            if (!Validaciones.passwordValida(e.nueva)) put("nueva", "La contraseña debe tener al menos 8 caracteres")
             if (e.confirmar != e.nueva) put("confirmar", "Las contraseñas no coinciden")
         }
         _uiState.update { it.copy(errores = it.errores + errores) }
