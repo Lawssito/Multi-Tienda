@@ -27,18 +27,11 @@ interface DespachoDao {
     @Query("SELECT * FROM Despacho WHERE id = :id")
     suspend fun buscar(id: Int): Despacho?
 
-    @Query("SELECT * FROM DespachoDetalle WHERE despachoId = :despachoId")
-    suspend fun detalles(despachoId: Int): List<DespachoDetalle>
-
     @Query("""
         SELECT COUNT(*) AS productos, COALESCE(SUM(esperado), 0) AS unidades
         FROM DespachoDetalle WHERE despachoId = :despachoId
     """)
     suspend fun resumen(despachoId: Int): ResumenDespacho
-
-    // Código del último despacho creado (para generar el siguiente DSP-00NN)
-    @Query("SELECT codigo FROM Despacho ORDER BY id DESC LIMIT 1")
-    suspend fun ultimoCodigo(): String?
 
     /**
      * Líneas de despachos pendientes: el despacho no tiene ninguna recepción ENVIADA o REVISADA

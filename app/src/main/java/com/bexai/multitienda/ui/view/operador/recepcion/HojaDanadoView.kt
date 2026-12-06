@@ -28,11 +28,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bexai.multitienda.viewmodel.formularios.DanadoFormViewModel
 import com.bexai.multitienda.model.LineaRecepcion
 import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.FondoPantalla
@@ -48,7 +48,7 @@ import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
 
 private val MOTIVOS = listOf("Roto", "Mojado", "Vencido", "Otro")
-private const val MAXIMO_NOTA = 200
+private const val MAXIMO_NOTA = DanadoFormViewModel.MAXIMO_NOTA
 
 /**
  * Hoja "Marcar como dañado" (mockup 9c). Unidades de 0 a lo recibido, motivo obligatorio
@@ -64,11 +64,13 @@ fun HojaDanadoView(
     onCerrar: () -> Unit,
     onGuardar: (cantidad: Int, motivo: String, nota: String) -> Unit
 ) {
-    var cantidad by remember { mutableIntStateOf(if (linea.danado > 0) linea.danado else 1.coerceAtMost(linea.recibido)) }
-    var motivo by remember { mutableStateOf(linea.motivoDanado.orEmpty()) }
-    var nota by remember { mutableStateOf(linea.nota.orEmpty()) }
-    var intentoGuardar by remember { mutableStateOf(false) }
-    val falta = intentoGuardar && cantidad > 0 && motivo.isBlank()
+    val vm: DanadoFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, linea.recibido, linea.danado, linea.motivoDanado, linea.nota)
+    val form by vm.estado.collectAsState()
+    val cantidad = form.cantidad
+    val motivo = form.motivo
+    val nota = form.nota
+    val falta = form.faltaMotivo
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -115,7 +117,7 @@ fun HojaDanadoView(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BotonCantidad("–", FondoPantalla, TextoPrincipal) { if (cantidad > 0) cantidad-- }
+                BotonCantidad("–", FondoPantalla, TextoPrincipal) { vm.restar() }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -125,7 +127,7 @@ fun HojaDanadoView(
                 ) {
                     Text("$cantidad", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = TextoPrincipal, textAlign = TextAlign.Center)
                 }
-                BotonCantidad("+", Azul, Color.White) { if (cantidad < linea.recibido) cantidad++ }
+                BotonCantidad("+", Azul, Color.White) { vm.sumar() }
             }
             Text("Máximo ${linea.recibido} (las recibidas)", fontSize = 14.sp, color = TextoSecundario)
 
@@ -144,7 +146,7 @@ fun HojaDanadoView(
                         modifier = Modifier
                             .background(if (elegido) TextoPrincipal else Color.White, RoundedCornerShape(24.dp))
                             .border(BorderStroke(1.dp, Color(0xFFE2E8F0)), RoundedCornerShape(24.dp))
-                            .clickable { motivo = opcion }
+                            .clickable { vm.elegirMotivo(opcion) }
                             .padding(horizontal = 18.dp, vertical = 10.dp)
                     )
                 }
@@ -154,7 +156,7 @@ fun HojaDanadoView(
             Text("Nota (opcional)", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextoPrincipal)
             OutlinedTextField(
                 value = nota,
-                onValueChange = { if (it.length <= MAXIMO_NOTA) nota = it },
+                onValueChange = vm::onNotaChange,
                 placeholder = { Text("Ej. Tapas dobladas, venían al fondo de la caja") },
                 supportingText = { Text("${nota.length}/$MAXIMO_NOTA") },
                 modifier = Modifier.fillMaxWidth(),
@@ -169,8 +171,7 @@ fun HojaDanadoView(
                     .height(56.dp)
                     .background(if (cantidad > 0) Color(0xFFDC2626) else TextoPrincipal, RoundedCornerShape(28.dp))
                     .clickable {
-                        intentoGuardar = true
-                        if (cantidad == 0 || motivo.isNotBlank()) onGuardar(cantidad, motivo, nota)
+                        if (vm.intentarGuardar()) onGuardar(cantidad, motivo, nota)
                     },
                 contentAlignment = Alignment.Center
             ) {

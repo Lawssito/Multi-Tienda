@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bexai.multitienda.viewmodel.formularios.MinimoFormViewModel
 import com.bexai.multitienda.model.Producto
 import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.FondoPantalla
@@ -196,9 +197,12 @@ private fun HojaStockGlobal(
     onCerrar: () -> Unit,
     onGuardarMinimo: (Int) -> Unit
 ) {
-    var texto by remember { mutableStateOf(producto.stockMinimo.toString()) }
-    val minimo = texto.toIntOrNull()
-    val valido = minimo != null && minimo in 0..9999
+    val vm: MinimoFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, producto.stockMinimo)
+    val form by vm.estado.collectAsState()
+    val texto = form.texto
+    val minimo = form.minimo
+    val valido = form.valido
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -248,7 +252,7 @@ private fun HojaStockGlobal(
             Text("Stock mínimo (por sucursal)", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextoPrincipal)
             OutlinedTextField(
                 value = texto,
-                onValueChange = { texto = it.filter { c -> c.isDigit() }.take(4) },
+                onValueChange = vm::onTextoChange,
                 singleLine = true,
                 isError = !valido,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

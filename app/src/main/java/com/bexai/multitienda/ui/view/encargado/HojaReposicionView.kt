@@ -27,10 +27,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,10 +37,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bexai.multitienda.util.Validaciones
+import com.bexai.multitienda.viewmodel.formularios.ReposicionFormViewModel
 import com.bexai.multitienda.ui.theme.Azul
 
-private const val MAXIMO_NOTA = 200
-private const val MAXIMO_CANTIDAD = 9999
+private const val MAXIMO_NOTA = ReposicionFormViewModel.MAXIMO_NOTA
+private const val MAXIMO_CANTIDAD = Validaciones.MAXIMO_CANTIDAD
 
 /**
  * Hoja "Declarar reposición" (mockup 12): el encargado pide a gerencia reponer un producto.
@@ -58,12 +60,14 @@ fun HojaReposicionView(
     onCerrar: () -> Unit,
     onEnviar: (cantidad: Int, urgente: Boolean, nota: String) -> Unit
 ) {
-    val sugerida = (minimo * 2 - stock).coerceIn(1, MAXIMO_CANTIDAD)
-    var texto by remember { mutableStateOf(sugerida.toString()) }
-    var urgente by remember { mutableStateOf(false) }
-    var nota by remember { mutableStateOf("") }
-    val cantidad = texto.toIntOrNull() ?: 0
-    val valida = cantidad in 1..MAXIMO_CANTIDAD
+    val vm: ReposicionFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, stock, minimo)
+    val form by vm.estado.collectAsState()
+    val texto = form.texto
+    val urgente = form.urgente
+    val nota = form.nota
+    val cantidad = form.cantidad
+    val valida = form.valida
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -116,12 +120,10 @@ fun HojaReposicionView(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Paso("–", Color(0xFFF4F6FA), Color(0xFF0F172A)) {
-                    texto = (cantidad - 1).coerceAtLeast(0).toString()
-                }
+                Paso("–", Color(0xFFF4F6FA), Color(0xFF0F172A)) { vm.restar() }
                 OutlinedTextField(
                     value = texto,
-                    onValueChange = { nuevo -> texto = nuevo.filter { it.isDigit() }.take(4) },
+                    onValueChange = vm::onTextoChange,
                     singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
@@ -129,9 +131,7 @@ fun HojaReposicionView(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(16.dp)
                 )
-                Paso("+", Azul, Color.White) {
-                    texto = (cantidad + 1).coerceAtMost(MAXIMO_CANTIDAD).toString()
-                }
+                Paso("+", Azul, Color.White) { vm.sumar() }
             }
             Text(
                 if (valida) "Sugerido: lo que falta para duplicar el mínimo" else "Ingresa una cantidad entre 1 y $MAXIMO_CANTIDAD",
@@ -141,14 +141,14 @@ fun HojaReposicionView(
 
             Text("Prioridad", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Prioridad("Normal", !urgente, Color(0xFF0F172A), Color.White, Color(0xFFE2E8F0), Modifier.weight(1f)) { urgente = false }
-                Prioridad("! Urgente", urgente, Color(0xFFB91C1C), Color(0xFFFEE2E2), Color(0xFFDC2626), Modifier.weight(1f)) { urgente = true }
+                Prioridad("Normal", !urgente, Color(0xFF0F172A), Color.White, Color(0xFFE2E8F0), Modifier.weight(1f)) { vm.onUrgenteChange(false) }
+                Prioridad("! Urgente", urgente, Color(0xFFB91C1C), Color(0xFFFEE2E2), Color(0xFFDC2626), Modifier.weight(1f)) { vm.onUrgenteChange(true) }
             }
 
             Text("Nota (opcional)", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
             OutlinedTextField(
                 value = nota,
-                onValueChange = { if (it.length <= MAXIMO_NOTA) nota = it },
+                onValueChange = vm::onNotaChange,
                 placeholder = { Text("Ej. Faltan 3 unidades tras el conteo de hoy") },
                 supportingText = { Text("${nota.length}/$MAXIMO_NOTA") },
                 minLines = 2,

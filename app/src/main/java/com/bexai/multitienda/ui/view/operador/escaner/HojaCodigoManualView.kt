@@ -28,9 +28,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,14 +38,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bexai.multitienda.util.Validaciones
 import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.SuperficieVariante
 import com.bexai.multitienda.ui.theme.TextoPrincipal
 import com.bexai.multitienda.ui.theme.TextoSecundario
+import com.bexai.multitienda.viewmodel.formularios.CodigoManualFormViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 
-private const val MINIMO_DIGITOS = 8
-private const val MAXIMO_DIGITOS = 13
-private const val MAXIMO_CAJA = 16
+private const val MINIMO_DIGITOS = Validaciones.MINIMO_DIGITOS_CODIGO
+private const val MAXIMO_DIGITOS = Validaciones.MAXIMO_DIGITOS_CODIGO
 
 /**
  * Hoja para escribir un código de barras a mano.
@@ -62,9 +63,12 @@ fun HojaCodigoManualView(
     onBuscar: (String) -> Unit,
     onEditar: () -> Unit
 ) {
-    var texto by remember { mutableStateOf("") }
-    val esCodigoCaja = permiteCaja && Regex("[A-Za-z]{2,5}-?[0-9]{2,10}").matches(texto)
-    val valido = texto.length in MINIMO_DIGITOS..MAXIMO_DIGITOS && texto.all { it.isDigit() } || esCodigoCaja
+    val vm: CodigoManualFormViewModel = viewModel()
+    vm.iniciar(remember { Any() }, permiteCaja)
+    val form by vm.estado.collectAsState()
+    val texto = form.texto
+    val esCodigoCaja = form.esCodigoCaja
+    val valido = form.valido
 
     ModalBottomSheet(
         onDismissRequest = onCerrar,
@@ -106,11 +110,7 @@ fun HojaCodigoManualView(
             OutlinedTextField(
                 value = texto,
                 onValueChange = {
-                    texto = if (permiteCaja) {
-                        it.filter { c -> c.isLetterOrDigit() || c == '-' }.take(MAXIMO_CAJA)
-                    } else {
-                        it.filter { c -> c.isDigit() }.take(MAXIMO_DIGITOS)
-                    }
+                    vm.onTextoChange(it)
                     onEditar()   // al escribir, desaparece el error del producto no encontrado
                 },
                 modifier = Modifier.fillMaxWidth(),

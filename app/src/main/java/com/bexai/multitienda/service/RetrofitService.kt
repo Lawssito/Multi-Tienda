@@ -18,7 +18,7 @@ object RetrofitService {
     private const val URL_RENDER = "https://multi-tienda-7coo.onrender.com/"
 
     // Interruptor para elegir el backend: true = Render (nube), false = tu PC (local)
-    private const val USAR_RENDER = false
+    private const val USAR_RENDER = true
     private val BASE_URL = if (USAR_RENDER) URL_RENDER else URL_LOCAL
 
     // Cliente HTTP que usa Retrofit por debajo (OkHttp).
