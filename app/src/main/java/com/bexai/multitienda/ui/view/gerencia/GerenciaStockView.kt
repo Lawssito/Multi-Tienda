@@ -50,6 +50,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.bexai.multitienda.viewmodel.formularios.MinimoFormViewModel
 import com.bexai.multitienda.model.Producto
 import com.bexai.multitienda.ui.theme.Azul
 import com.bexai.multitienda.ui.theme.FondoPantalla
