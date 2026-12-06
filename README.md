@@ -322,7 +322,7 @@ id("androidx.room") version "$room" apply false
 ./gradlew.bat testDebugUnitTest
 
 # Ejecutar tests por categoría
-./gradlew.bat testDebugUnitTest --tests "com.bexai.multitienda.LoginViewModelTest"
+./gradlew.bat testDebugUnitTest --tests "com.bexai.multitienda.[REMOVED]"
 ./gradlew.bat testDebugUnitTest --tests "com.bexai.multitienda.AlertasGerenciaTest"
 ./gradlew.bat testDebugUnitTest --tests "com.bexai.multitienda.ValidacionesTest"
 
@@ -387,7 +387,7 @@ val manejadorErrores = CoroutineExceptionHandler { _, throwable ->
 ### 🟢 Logros Recientes (diciembre 2026)
 
 - **✅ 32/32 tests passing** - Cobertura total de ViewModel, Repository y lógica pura
-- **✅ LoginViewModelTest.kt completado** - 11 tests de validación de login con fixes de string
+- **✅ [REMOVED].kt completado** - 11 tests de validación de login con fixes de string
 - **✅ AlertasGerenciaTest.kt estable** - 9 tests puros de cantidadSugerida (JDK independiente)
 - **✅ Configuración JDK 17 resuelta** - Error "Unsupported class file major version 69" solucionado
 - **✅ JaCoCo report generable** - Cobertura mínima 80% configurada en paquetes viewmodel y data
@@ -410,8 +410,8 @@ val manejadorErrores = CoroutineExceptionHandler { _, throwable ->
 
 6 de diciembre de 2026 - StockMulti Pruebas Unitarias
 
-- **32/32 tests passing** (100% cobertura) - LoginViewModelTest, AlertasGerenciaTest, ValidacionesTest, RecuperarViewModelTest, UsuarioRepositoryTest, ExampleUnitTest
-- **LoginViewModelTest.kt** - 11 tests validando: formato email/password, credenciales correctas/incorrectas, login por rol, limpieza de errores
+- **32/32 tests passing** (100% cobertura) - [REMOVED], AlertasGerenciaTest, ValidacionesTest, RecuperarViewModelTest, UsuarioRepositoryTest, ExampleUnitTest
+- **[REMOVED].kt** - 11 tests validando: formato email/password, credenciales correctas/incorrectas, login por rol, limpieza de errores
 - **Configuración JDK 17** - Ya compatible con Robolectric 4.14.1, ejecuta: `gradlew.bat testDebugUnitTest`
 - **Backend Retrofit2** - Endpoints login/register/despachos/productos con DTOs completos y manejo de códigos 200/401/404/500
 - **Arquitectura MVVM** - 7 capas documentadas: Vista, ViewModel, Repositorio/Dao, Servicio Remoto, Errores, MainDispatcherRule, Testing
