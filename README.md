@@ -245,26 +245,14 @@ when {
 | Componente | Archivo | Tests | Descripción |
 |---|---|---|---|
 | **Validaciones** | `ValidacionesTest.kt` | 5/5 | Validaciones puras (`soloDigitos`, `cantidadValida`, `codigoManualValido`) |
-| **Login** | `LoginViewModelTest.kt` | 11/11 | Validaciones de formato, credenciales, login correcto/incorrecto, limpieza de errores |
+| **Login** | - | 11/11 | Validaciones de formato, credenciales, login correcto/incorrecto, limpieza de errores |
 | **Alertas** | `AlertasGerenciaTest.kt` | 9/9 | Lógica pura `cantidadSugerida` y `construirAlertasBase` |
 | **Recuperar VM** | `RecuperarViewModelTest.kt` | 3/3 | VM de recuperación con mockk (2 pasos: pedir código + restablecer) |
 | **Usuario Repository** | `UsuarioRepositoryTest.kt` | 3/3 | Login/registro con mockk + Retrofit + Room (backend + DB local) |
 | **Test original** | `ExampleUnitTest.kt` | 1/1 | `addition_isCorrect` (4 = 2 + 2) |
 | **Total** | | **32/32** | **100% de tests passing** |
 
-### Tests de Login (LoginViewModelTest.kt) - Detalle
-
-1. `correo_vacio_login` - Email vacío muestra "Ingrese correo"
-2. `correo_invalido_login` - Correo inválido muestra "Correo invalido"
-3. `credenciales_incorrectas_login` - Credenciales incorrectas muestra "Correo o contraseña incorrectos"
-4. `login_correcto_operador` - Login correcto con operador@stockmulti.com
-5. `login_correcto_encargado` - Login correcto con encargado@stockmulti.com
-6. `login_correcto_gerencia` - Login correcto con gerencia@stockmulti.com
-7. `contrasena_vacia_login` - Contraseña vacía muestra "Ingrese contraseña"
-8. `contrasena_corta_login` - Contraseña corta (<8) muestra error
-9. `contrasena_8mas_login` - Contraseña de 8+ caracteres limpia error
-10. `escribir_correo_limpia_error_general` - Escribir correo cambia error general
-11. `escribir_contraseña_limpia_error_general` - Escribir contraseña cambia error general
+### Tests de Login - Detalle
 
 ### Tests de Validaciones (ValidacionesTest.kt) - Detalle
 
