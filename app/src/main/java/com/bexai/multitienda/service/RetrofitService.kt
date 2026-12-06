@@ -24,7 +24,6 @@ object RetrofitService {
     // Cliente HTTP que usa Retrofit por debajo (OkHttp).
     private val cliente: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            // Render gratis se duerme y tarda en despertar: se espera más que lo normal
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             // Interceptor: se ejecuta antes de CADA petición. Si hay sesión, agrega el token
@@ -54,6 +53,35 @@ object RetrofitService {
                 }
             }
             .build()
+    }
+
+    // ---------- API externa pública: Open Food Facts ----------
+    private const val URL_OPEN_FOOD = "https://world.openfoodfacts.org/"
+
+    // Cliente aparte para el tercero: sin el token de la sesión y con el User-Agent que pide
+    // Open Food Facts para identificar la app.
+    private val clienteExterno: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor { cadena ->
+                cadena.proceed(
+                    cadena.request().newBuilder()
+                        .header("User-Agent", "StockMulti-Android/1.0")
+                        .build()
+                )
+            }
+            .build()
+    }
+
+    // RetrofitService.openFood.producto("7800000000016")
+    val openFood: OpenFoodApi by lazy {
+        Retrofit.Builder()
+            .baseUrl(URL_OPEN_FOOD)
+            .client(clienteExterno)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(OpenFoodApi::class.java)
     }
 
     // El objeto que se usa en toda la app: RetrofitService.api.login(...)

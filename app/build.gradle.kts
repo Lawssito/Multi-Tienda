@@ -28,9 +28,10 @@ android {
             enableUnitTestCoverage = true
         }
         release {
+            // Sin ofuscar ni reducir el código: con R8 activo el APK se cerraba al abrir
+            // (Retrofit, Gson y Room usan reflexión y necesitan reglas de conservación)
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                enable = false
             }
         }
     }
