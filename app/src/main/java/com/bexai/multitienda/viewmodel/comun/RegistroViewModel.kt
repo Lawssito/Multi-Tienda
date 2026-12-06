@@ -1,12 +1,12 @@
 package com.bexai.multitienda.viewmodel.comun
 
 import android.app.Application
-import android.util.Patterns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bexai.multitienda.data.local.AppDatabase
 import com.bexai.multitienda.data.repository.ErrorUsuario
 import com.bexai.multitienda.data.repository.UsuarioRepository
+import com.bexai.multitienda.util.Validaciones
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,8 +30,13 @@ data class RegistroUiState(
  * RegistroViewModel: valida el formulario y crea la cuenta en el backend con UsuarioRepository.
  * La cuenta queda pendiente: un administrador debe aprobarla y asignarle rol antes de poder entrar.
  */
-class RegistroViewModel(app: Application) : AndroidViewModel(app) {
-    private val repository = UsuarioRepository(AppDatabase.obtener(app).usuarioDao())
+class RegistroViewModel(
+    app: Application,
+    private val repository: UsuarioRepository   // se recibe por constructor para poder reemplazarlo por un mock en las pruebas
+) : AndroidViewModel(app) {
+    // Constructor que usa la app: Android lo busca con esta firma al crear el ViewModel
+    constructor(app: Application) : this(app, UsuarioRepository(AppDatabase.obtener(app).usuarioDao()))
+
     private val _uiState = MutableStateFlow(RegistroUiState())
     val uiState: StateFlow<RegistroUiState> = _uiState.asStateFlow()
 
@@ -46,7 +51,7 @@ class RegistroViewModel(app: Application) : AndroidViewModel(app) {
         if (e.cargando) return
         val errores = buildMap {
             if (e.nombre.trim().length < 3) put("nombre", "El nombre debe tener al menos 3 caracteres")
-            if (!Patterns.EMAIL_ADDRESS.matcher(e.email.trim()).matches()) put("email", "Correo inválido")
+            if (!Validaciones.emailValido(e.email)) put("email", "Correo inválido")
             if (e.telefono.isNotBlank() && !Regex("^\\+?[0-9 ]{8,15}$").matches(e.telefono.trim()))
                 put("telefono", "Teléfono inválido (8 a 15 dígitos)")
             if (e.password.length < 8) put("password", "La contraseña debe tener al menos 8 caracteres")

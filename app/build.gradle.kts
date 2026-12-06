@@ -23,6 +23,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Mide la cobertura de las pruebas unitarias (informe: ./gradlew createDebugUnitTestCoverageReport)
+            enableUnitTestCoverage = true
+        }
         release {
             optimization {
                 enable = true
@@ -36,6 +40,12 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    testOptions {
+        unitTests {
+            // android.util.Log y similares devuelven valores por defecto en las pruebas en la JVM
+            isReturnDefaultValues = true
+        }
     }
 }
 
@@ -54,6 +64,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
+    testImplementation(libs.mockk)                    // mocks de repositorio, DAO y API
+    testImplementation(libs.kotlinx.coroutines.test)  // runTest y dispatchers de prueba
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

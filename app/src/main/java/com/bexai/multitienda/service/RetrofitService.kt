@@ -15,7 +15,7 @@ object RetrofitService {
     // Alternativa sin adb: "http://10.0.2.2:8080/" (tu PC vista desde el emulador).
     private const val URL_LOCAL = "http://127.0.0.1:8080/"
     // Backend desplegado en Render (copia aquí la URL que te muestra Render, con "/" al final)
-    private const val URL_RENDER = "https://stockmulti-backend.onrender.com/"
+    private const val URL_RENDER = "https://multi-tienda-7coo.onrender.com/"
 
     // Interruptor para elegir el backend: true = Render (nube), false = tu PC (local)
     private const val USAR_RENDER = false

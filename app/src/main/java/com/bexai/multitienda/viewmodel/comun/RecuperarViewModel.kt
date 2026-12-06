@@ -1,12 +1,12 @@
 package com.bexai.multitienda.viewmodel.comun
 
 import android.app.Application
-import android.util.Patterns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.bexai.multitienda.data.local.AppDatabase
 import com.bexai.multitienda.data.repository.ErrorUsuario
 import com.bexai.multitienda.data.repository.UsuarioRepository
+import com.bexai.multitienda.util.Validaciones
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,8 +34,13 @@ data class RecuperarUiState(
  * Nota: el proyecto no tiene servicio de correo. El código no se muestra aquí:
  * lo ve el administrador en su pantalla y se lo entrega al usuario.
  */
-class RecuperarViewModel(app: Application) : AndroidViewModel(app) {
-    private val repository = UsuarioRepository(AppDatabase.obtener(app).usuarioDao())
+class RecuperarViewModel(
+    app: Application,
+    private val repository: UsuarioRepository   // se recibe por constructor para poder reemplazarlo por un mock en las pruebas
+) : AndroidViewModel(app) {
+    // Constructor que usa la app: Android lo busca con esta firma al crear el ViewModel
+    constructor(app: Application) : this(app, UsuarioRepository(AppDatabase.obtener(app).usuarioDao()))
+
     private val _uiState = MutableStateFlow(RecuperarUiState())
     val uiState: StateFlow<RecuperarUiState> = _uiState.asStateFlow()
 
@@ -47,7 +52,7 @@ class RecuperarViewModel(app: Application) : AndroidViewModel(app) {
     fun pedirCodigo() {
         val e = _uiState.value
         if (e.cargando) return
-        if (!Patterns.EMAIL_ADDRESS.matcher(e.email.trim()).matches()) {
+        if (!Validaciones.emailValido(e.email)) {
             _uiState.update { it.copy(errores = mapOf("email" to "Correo inválido")) }
             return
         }
